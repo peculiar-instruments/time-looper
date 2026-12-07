@@ -1,10 +1,10 @@
 # SPEC: plugin-lab, first plugin: dual-channel time effect and micro-looper
 
-2026-12-06, rev 5. Built with a coding agent on a Mac. Tested in Ableton Live (VST3) and Logic Pro (AU).
+2026-12-07, rev 6 (proposed: Bitwig on Linux). Built with coding agents on macOS and Linux. Tested in Ableton Live (VST3, macOS) and Bitwig Studio (CLAP and VST3, Fedora Linux); AU is built and validated for Logic Pro.
 
 ## What it is
 
-A free audio plugin for Ableton Live on macOS that recreates the behaviour of the Chase Bliss MOOD MkII: a wet channel (delay, reverb, slip) and a micro-looper, clocked together and routable into each other. Main use: processing a modular synth coming into Ableton through an audio interface.
+A free audio plugin for Ableton Live on macOS and Bitwig Studio on Linux that recreates the behaviour of the Chase Bliss MOOD MkII: a wet channel (delay, reverb, slip) and a micro-looper, clocked together and routable into each other. Main uses: processing a modular synth coming into Ableton through an audio interface, and live performance in Bitwig on a Fedora Linux rig.
 
 Written mostly by Claude Code, judged by ear. Claude Code checks it is correct and stable; the author decides whether it sounds and feels right.
 
@@ -14,12 +14,12 @@ One plugin, one repo. If a second plugin follows, shared code gets pulled into a
 
 | Item | Choice |
 |---|---|
-| OS | macOS, universal binary (arm64 + x86_64) |
-| Hosts | Ableton Live (VST3) and Logic Pro (AU). Do not mix VST3 and AU instances of the plugin in one Live Set |
-| Formats | VST3 and AU, both built from one JUCE project |
+| OS | macOS, universal binary (arm64 + x86_64). Linux x86_64, tested on Fedora 45 |
+| Hosts | Primary: Ableton Live on macOS (VST3) and Bitwig Studio on Linux (CLAP, with VST3 as fallback). Secondary: Logic Pro (AU), built and validated in CI but not hand-tested every milestone. Do not mix formats of the plugin in one Live Set or Bitwig project |
+| Formats | macOS: VST3, AU, CLAP. Linux: VST3, CLAP. All from one JUCE project; CLAP via `clap-juce-extensions` |
 | Bus layouts | mono to stereo, stereo to stereo |
 | Price | Free |
-| Not in v1 | Windows, CLAP, AAX, MIDI learn, custom preset browser (host presets only), signing and notarisation |
+| Not in v1 | Windows, Linux ARM, LV2, AAX, MIDI learn, custom preset browser (host presets only), signing and notarisation |
 
 ## Getting started on a Mac
 
@@ -68,6 +68,23 @@ If any step fails, fix it before writing plugin code. Claude Code can help diagn
 
 GitHub Actions uploads the VST3 and AU bundles as build artifacts. Download the AU, copy it to `~/Library/Audio/Plug-Ins/Components`, and clear the download quarantine with `xattr -dr com.apple.quarantine <bundle>`, because the builds are unsigned. If Logic does not see it, `killall -9 AudioComponentRegistrar` and rescan in Logic's Plug-in Manager.
 
+## Getting started on Linux (Fedora)
+
+For the Bitwig rig. Assumes Fedora 45 Workstation, x86_64. Package names are a first pass and need checking on a real Fedora 45 install.
+
+1. **Build tools and JUCE dependencies:**
+   `sudo dnf install git gh cmake ninja-build gcc-c++ clang alsa-lib-devel pipewire-jack-audio-connection-kit-devel freetype-devel fontconfig-devel libcurl-devel libX11-devel libXcomposite-devel libXcursor-devel libXext-devel libXinerama-devel libXrandr-devel libXrender-devel libXi-devel mesa-libGLU-devel mesa-libEGL-devel webkit2gtk4.1-devel gtk3-devel`
+2. **Why the `-devel` packages matter at runtime too:** JUCE's Linux WebView loads WebKitGTK with `dlopen("libwebkit2gtk-4.1.so")` (also `libgtk-3.so`, `libsoup-3.0.so`, `libjavascriptcoregtk-4.1.so`), the unversioned names. On Fedora those symlinks ship in the `-devel` packages, so a machine with only the runtime packages may show no GUI. To confirm on Fedora 45; see rule 16.
+3. **pluginval and clap-validator:** download the Linux builds from github.com/Tracktion/pluginval and github.com/free-audio/clap-validator releases and put them on your PATH.
+4. **Repo and first build:** same as step 4 of the Mac guide. Plugins are copied to `~/.vst3` and `~/.clap`.
+5. **Load in Bitwig:** Settings > Locations > Plug-ins, make sure `~/.clap` and `~/.vst3` are scanned, rescan, and add the plugin to a track. Prefer the CLAP version.
+6. **Bitwig install:** the `.deb` install (or the binary run outside the sandbox) sees `~/.clap` and `~/.vst3` and the system WebKitGTK. The Flatpak build runs in a sandbox that may hide both: plugin paths need Flatpak filesystem overrides, and the Flatpak runtime does not include WebKitGTK, so the WebView GUI will likely not load there (rule 16 covers this).
+7. **RealtimeSanitizer:** Fedora's clang supports `-fsanitize=realtime` directly, so the RealtimeSanitizer build is easier here than on an Intel Mac.
+
+### Getting builds to the Bitwig rig
+
+GitHub Actions uploads Linux VST3 and CLAP bundles (once the Linux CI job exists, see below). Copy the `.clap` file to `~/.clap` and the `.vst3` folder to `~/.vst3`, then rescan in Bitwig. Building locally on the rig is just as quick and tests the real system.
+
 ## Stack
 
 | Part | Choice |
@@ -76,8 +93,9 @@ GitHub Actions uploads the VST3 and AU bundles as build artifacts. Download the 
 | Starting point | Pamplejuce template: CMake, Catch2 tests, pluginval and GitHub Actions already wired |
 | GUI | JUCE WebView UI: HTML, CSS and JS in `source/ui/`, bound to parameters with JUCE's web relay and attachment classes |
 | Tests | Catch2 unit tests on the DSP, plus an offline render tool |
-| Validation | `pluginval` (VST3 and AU) and `auval` (AU), locally and in CI |
-| Realtime check | Clang RealtimeSanitizer (`-fsanitize=realtime`, Homebrew LLVM) on a test build |
+| Validation | `pluginval` (VST3 and AU), `auval` (AU) and `clap-validator` (CLAP), locally and in CI |
+| Realtime check | Clang RealtimeSanitizer (`-fsanitize=realtime`: Homebrew or MacPorts LLVM on macOS, system clang on Fedora) on a test build |
+| CI | Required: one macOS job (build, tests, pluginval, auval), as now. Optional: one Linux job, not a required check (see CI below) |
 
 ## Fixed identifiers (never change once used)
 
@@ -87,7 +105,7 @@ Chosen at milestone 1. Changing any of these later breaks saved Live Sets and Lo
 |---|---|
 | Manufacturer code | 4 characters, at least one uppercase letter (all-lowercase codes are reserved by Apple) |
 | Plugin code | 4 characters, unique to this plugin |
-| Bundle ID | reverse domain, e.g. `com.<yourname>.<pluginname>` |
+| Bundle ID | reverse domain, e.g. `com.<yourname>.<pluginname>`. Also used as the CLAP id |
 | Parameter ids | defined in `Params.h` |
 
 ## Repo layout
@@ -127,6 +145,8 @@ Chosen at milestone 1. Changing any of these later breaks saved Live Sets and Lo
 13. **State:** all parameters plus a schema version field, so parameters can be added later. Loop audio is not saved with the project in v1.
 14. **GUI assets** are embedded as BinaryData and served through a resource provider. Dev builds may load from a localhost server for hot reload.
 15. **Original look and name.** The behaviour can match the MOOD MkII. Do not use the MOOD or Chase Bliss name, their panel artwork, or a copy of their layout, especially if the repo is public.
+16. **The plugin must stay usable without its WebView.** If WebKitGTK is missing (Linux without it, or a sandboxed host), the editor falls back to a plain JUCE editor built from the same runtime parameter list, so a live set never loses control of the plugin.
+17. **Platform code stays out of `source/dsp/`.** Anything Linux or macOS specific lives in the processor, editor or CMake, never in the DSP.
 
 ## Development loop
 
@@ -136,7 +156,8 @@ Chosen at milestone 1. Changing any of these later breaks saved Live Sets and Lo
 | Offline render | `tools/render --preset x --in refs/modular.wav --bpm 120` writes WAV, waveform/spectrogram PNG, `report.json` (peak, RMS, DC, decay time, loop length error in samples, tempo-sync error in ms) | Claude Code reads the report; the author listens to the WAV |
 | Validation | `pluginval --strictness-level 8` on VST3 and AU, `auval -v aufx <plugin code> <manufacturer code>` | Claude Code |
 | In Ableton | Build, rescan in Live, play | Author |
-| In Logic | AU from CI, play | Logic tester |
+| In Bitwig (Linux) | Build on the rig or take the CI bundle, rescan, play; CLAP first | Bitwig tester (`thegdyne`) |
+| In Logic | AU from CI, play; spot checks, not every milestone | Logic tester, when available |
 
 Tests the plugin must pass, in CI:
 - No NaN or inf at defaults, all-min and all-max.
@@ -146,6 +167,17 @@ Tests the plugin must pass, in CI:
 - Same behaviour at 44.1, 48 and 96 kHz (times scale correctly).
 - Tails end: looper cleared, feedback below self-oscillation, freeze off; silence in, output below -90 dBFS within the longest decay plus 1 s.
 - RealtimeSanitizer build runs the render with no violations.
+
+### CI
+
+Kept light: one required check per PR, as now.
+
+| Job | Runs on | Required | Cost per PR |
+|---|---|---|---|
+| `macOS` (existing) | Every PR and push to `main`; docs-only PRs skip the build | Yes | Unchanged |
+| `Linux` (proposed) | Pushes to `main`, and PRs that change `source/`, `CMakeLists.txt`, `cmake/` or `tests/`. Runs in parallel with `macOS` | No: a red Linux job is a warning, not a merge block | Guess: 10 to 15 minutes the first time, 4 to 8 minutes once its build cache is warm. No minutes billed while the repo is public |
+
+The Linux job builds on GitHub's Ubuntu 24.04 runner (glibc 2.39), which runs on Fedora 45 (glibc 2.44) because glibc is backwards compatible. A Fedora container would match the rig more closely but adds several minutes of package installs per run, and local builds on the rig already cover Fedora. The job runs the Catch2 tests, `clap-validator` on the CLAP, and `pluginval` on the VST3 under a virtual display, then uploads both bundles.
 
 When something sounds wrong, give Claude Code a reference ("like this WAV", ideally a recording of the real pedal) or ask for 3 variants to A/B, rather than describing it in adjectives.
 
@@ -164,12 +196,12 @@ Our interpretation of the MOOD MkII, refined by ear as we go.
 
 ### Milestones
 
-Each one ends with a plugin that loads in Live and Logic and passes CI.
+Each one ends with a plugin that loads in Live (macOS) and Bitwig (Linux), passes the required CI check, and passes `auval`. Logic is spot-checked.
 
 | # | Milestone | Done when |
 |---|---|---|
 | 0 | Setup | Getting started steps 1 to 5 done: example plugin builds locally, loads in Live, CI green |
-| 1 | Template and GUI shell | Builds universal VST3 and AU in CI, fixed identifiers chosen, loads in Live and Logic, WebView GUI shows one knob (built from the runtime parameter list) controlling output gain, automatable, state with schema version saves with the project |
+| 1 | Template and GUI shell | Builds universal VST3, AU and CLAP on macOS in CI, and VST3 and CLAP on Linux (locally on the rig, plus the optional Linux CI job), fixed identifiers chosen, loads in Live and in Bitwig on Fedora, WebView GUI shows one knob (built from the runtime parameter list) controlling output gain and works in Bitwig on Fedora, plain-editor fallback (rule 16) shows when WebKitGTK is missing, automatable, state with schema version saves with the project |
 | 2 | Wet channel | Delay synced to host tempo (1/16 to 1 bar) with feedback, tone and bounded feedback; then Reverb; then Slip. Delay time error under 1 sample at 44.1, 48 and 96 kHz |
 | 3 | Looper core | Record, play, overdub and clear as host parameters, loop length quantised to host bars, max 60 s. No clicks at loop boundaries (crossfade) |
 | 4 | Looper modes | Tape (varispeed and reverse), Env, then Stretch. Stretch is the hardest; accept a simple granular version first. Latency reported if needed |
@@ -180,5 +212,5 @@ Each one ends with a plugin that loads in Live and Logic and passes CI.
 1. Plugin name, and an original visual direction for the GUI.
 2. Public or private repo, and licence. Private and personal use: licence barely matters. Public and free: JUCE under AGPLv3 is simplest (the plugin's source must stay open, including the JS UI). Closed and free: JUCE Starter tier (check the EULA).
 3. Which MOOD MkII behaviours matter most? Worth listing from the pedal's manual before milestone 2, e.g. whether the looper should record continuously so it can capture what just happened (changes rule 9).
-4. Which Ableton Live version and Logic version to test against.
+4. Which Ableton Live, Bitwig Studio and Logic versions to test against, and whether Bitwig on the rig is the `.deb` or the Flatpak install.
 5. CPU budget per instance.
