@@ -1,0 +1,31 @@
+name: Decision
+description: A question one of us has to decide before work can continue
+labels: [decision]
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: Question
+    validations:
+      required: true
+  - type: textarea
+    id: options
+    attributes:
+      label: Options
+      description: The choices, with what each one means for the plugin or the work
+  - type: dropdown
+    id: owner
+    attributes:
+      label: Who decides
+      description: See "Who decides" in CONTRIBUTING.md
+      options:
+        - stevebriggs-tech
+        - thegdyne
+        - Both
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Outcome
+      description: Filled in when decided. If it changes the spec, link the spec PR

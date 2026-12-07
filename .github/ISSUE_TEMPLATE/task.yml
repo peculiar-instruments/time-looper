@@ -1,0 +1,23 @@
+name: Task
+description: One piece of work, usually one step of a milestone
+labels: []
+body:
+  - type: input
+    id: milestone
+    attributes:
+      label: Milestone
+      description: Milestone number from docs/SPEC.md
+      placeholder: "2"
+  - type: textarea
+    id: what
+    attributes:
+      label: What needs doing
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      description: How we'll know it works (tests, render report, what to listen for in Live or Logic)
+    validations:
+      required: true
