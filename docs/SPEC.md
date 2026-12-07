@@ -10,6 +10,17 @@ Written mostly by Claude Code, judged by ear. Claude Code checks it is correct a
 
 One plugin, one repo. If a second plugin follows, shared code gets pulled into a template then, not now.
 
+## Design principles
+
+These guide every design and code decision. When a proposal conflicts with one, change the proposal or change the principle by PR, not quietly in code.
+
+1. **One central clock.** A single, robust, lightweight clock is the only source of timing in the plugin. Every time-based part (delay, looper, reverb pre-delay and modulation, any LFO or ramp) reads its timing from that clock instead of keeping its own. Changing the clock moves all of them together, so they cannot drift apart.
+2. **Time is counted in samples, from the host.** Each block, the clock takes the host's position and tempo and counts forward in samples. It never uses wall-clock time. No timers, extra threads or allocation in the audio path (see rules 3, 4 and 6). The aim is the steady, deterministic timing of a dedicated sequencer, not the jitter of general-purpose OS scheduling.
+3. **Central, not bulky.** Build results from a small, solid base rather than chasing them with special cases. Add complexity only when listening tests against reference recordings of the real pedal show it is needed, and say which test showed it in the PR.
+4. **Efficient.** The central engine should be cheap enough to leave on everywhere. The low-power Linux CPU figure is a reference point, not the ruling constraint; efficiency comes from the design in principle 3, not from cutting features.
+
+How the clock behaves in detail (what Clock does while synced to the host, capture length, the list of note divisions) is still open in #8, and reverb research is in #10. Those decisions should fit these principles.
+
 ## Targets
 
 | Item | Choice |
