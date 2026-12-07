@@ -45,7 +45,7 @@ Remove the label once answered. These labels are the inbox: each of us (or our a
 ## Branches and pull requests
 
 1. One short branch per task off `main`, named for the issue, e.g. `12-delay-feedback`.
-2. Open the PR as a **draft** early. Mark it ready when it builds, tests pass and you've tried it in your host.
+2. Open the PR as a **draft** early. Mark it ready when it builds, tests pass and you've tried it in your host. To try a CI build of the PR on a Mac, run `scripts/install-ci-build.sh <PR number>` ([docs/testing-ci-builds.md](docs/testing-ci-builds.md)).
 3. The PR description says: which issue it closes (`Closes #12`), what changed, how it was tested (unit tests, render report, Live or Logic, and which version), and anything the reviewer should listen for.
 4. `main` needs a green `macOS` check and one approval. The other person reviews; the author merges once approved.
 5. Changes to `.github/workflows/` are called out in the PR description and need review from `thegdyne`.
