@@ -24,6 +24,16 @@ AU_DIR="$HOME/Library/Audio/Plug-Ins/Components"
 VST3_DIR="$HOME/Library/Audio/Plug-Ins/VST3"
 PLISTBUDDY=/usr/libexec/PlistBuddy
 
+usage() {
+    cat <<'USAGE'
+Usage: install-ci-build.sh [PR number | branch | run id]
+  (none)        newest green build of main
+  12            newest green build of PR #12
+  my-branch     newest green build of a branch
+  47899336180   a specific workflow run id
+USAGE
+}
+
 say() { printf '==> %s\n' "$*"; }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 
@@ -56,13 +66,14 @@ newest_run_on_branch() {
     return 1
 }
 
+main() {
 # ---- Pick the run ---------------------------------------------------------
 
 target="${1:-main}"
 case "$target" in
     -h|--help)
-        sed -n '3,16p' "$0" | sed 's/^# \{0,1\}//'
-        exit 0
+        usage
+        return 0
         ;;
 esac
 
@@ -146,7 +157,10 @@ say "AU codes: $au_type $au_subtype $au_manu"
 killall -9 AudioComponentRegistrar 2>/dev/null || true
 registered=0
 for i in 1 2 3 4 5 6 7 8 9 10; do
-    if auval -a 2>/dev/null | grep -q "$au_type $au_subtype $au_manu"; then
+    # No pipe here: with pipefail, "auval -a | grep -q" fails whenever grep
+    # matches early and auval dies of SIGPIPE on a long plugin list.
+    au_list=$(auval -a 2>/dev/null || true)
+    if [[ "$au_list" == *"$au_type $au_subtype $au_manu"* ]]; then
         registered=1
         break
     fi
@@ -165,3 +179,7 @@ else
     tail -n 40 "$log"
     die "auval FAILED. Full log: $log"
 fi
+}
+
+# Everything runs from here, so piping the script into bash is safe.
+main "$@"

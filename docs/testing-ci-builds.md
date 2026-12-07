@@ -11,6 +11,12 @@ scripts/install-ci-build.sh some-branch   # newest green build of a branch
 scripts/install-ci-build.sh 47899336180   # one specific workflow run (id from the Actions URL)
 ```
 
+Without a clone, pipe it straight from GitHub (add `-s -- 12` after `bash` to pass an argument):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/thegdyne/time-looper/main/scripts/install-ci-build.sh | bash
+```
+
 It installs to `~/Library/Audio/Plug-Ins/Components` (AU, for Logic) and `~/Library/Audio/Plug-Ins/VST3` (for Live). It reads the AU's type, subtype and manufacturer codes from the build itself, so it keeps working after the plugin is renamed. It prints `PASS` and exits 0 only if `auval` succeeds; on any failure it exits non-zero and keeps the downloaded files and `auval` log, printing where they are.
 
 Then:
