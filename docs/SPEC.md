@@ -197,12 +197,12 @@ Our interpretation of the MOOD MkII, refined by ear as we go.
 
 ### Milestones
 
-Each one ends with a plugin that loads in Live (macOS) and Bitwig (Linux), passes the required CI check, and passes `auval`. Logic is spot-checked.
+Each one ends with a plugin that loads in Live (macOS), passes the required CI check, and passes `auval`. Linux and Bitwig are owned by `thegdyne`: they test each milestone there and file anything Linux-specific as its own issue, which does not hold up the milestone. Logic is spot-checked.
 
 | # | Milestone | Done when |
 |---|---|---|
 | 0 | Setup | Getting started steps 1 to 5 done: example plugin builds locally, loads in Live, CI green |
-| 1 | Template and GUI shell | Builds universal VST3, AU and CLAP on macOS in CI, and VST3 and CLAP on Linux (locally on the rig, plus the optional Linux CI job), fixed identifiers chosen, loads in Live and in Bitwig on Fedora, WebView GUI shows one knob (built from the runtime parameter list) controlling output gain and works in Bitwig on Fedora, plain-editor fallback (rule 16) shows when WebKitGTK is missing, automatable, state with schema version saves with the project |
+| 1 | Template and GUI shell | Builds universal VST3, AU and CLAP on macOS in CI, and VST3 and CLAP on Linux (locally on the rig, plus the optional Linux CI job), fixed identifiers chosen, loads in Live, WebView GUI shows one knob (built from the runtime parameter list) controlling output gain, plain-editor fallback (rule 16) in place, Linux build attempted so WebView problems in Bitwig on Fedora surface early (fixing them is a separate issue, not a gate), automatable, state with schema version saves with the project |
 | 2 | Wet channel | Delay synced to host tempo (1/16 to 1 bar) with feedback, tone and bounded feedback; then Reverb; then Slip. Delay time error under 1 sample at 44.1, 48 and 96 kHz |
 | 3 | Looper core | Record, play, overdub and clear as host parameters, loop length quantised to host bars, max 60 s. No clicks at loop boundaries (crossfade) |
 | 4 | Looper modes | Tape (varispeed and reverse), Env, then Stretch. Stretch is the hardest; accept a simple granular version first. Latency reported if needed |
