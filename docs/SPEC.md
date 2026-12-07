@@ -1,6 +1,6 @@
 # SPEC: plugin-lab, first plugin: dual-channel time effect and micro-looper
 
-2026-12-07, rev 6 (proposed: Bitwig on Linux). Built with coding agents on macOS and Linux. Tested in Ableton Live (VST3, macOS) and Bitwig Studio (CLAP and VST3, Fedora Linux); AU is built and validated for Logic Pro.
+2026-12-07, rev 6 (Bitwig on Linux added as milestone 1b, see issue #3). Built with coding agents on macOS and Linux. Tested in Ableton Live (VST3, macOS) and Bitwig Studio (CLAP and VST3, Fedora Linux); AU is built and validated for Logic Pro.
 
 ## What it is
 
@@ -16,7 +16,7 @@ One plugin, one repo. If a second plugin follows, shared code gets pulled into a
 |---|---|
 | OS | macOS, universal binary (arm64 + x86_64). Linux x86_64, tested on Fedora 45 (including image-based Fedora, e.g. bootc/Atomic) with Bitwig 6.x |
 | Hosts | Primary: Ableton Live on macOS (VST3) and Bitwig Studio on Linux (CLAP, with VST3 as fallback). Secondary: Logic Pro (AU), built and validated in CI but not hand-tested every milestone. Do not mix formats of the plugin in one Live Set or Bitwig project |
-| Formats | macOS: VST3, AU, CLAP. Linux: VST3, CLAP. All from one JUCE project; CLAP via `clap-juce-extensions` |
+| Formats | macOS: VST3, AU, CLAP. Linux: VST3, CLAP. All from one JUCE project; CLAP via `clap-juce-extensions`. CLAP and Linux arrive in milestone 1b |
 | Bus layouts | mono to stereo, stereo to stereo |
 | Price | Free |
 | Not in v1 | Windows, Linux ARM, LV2, AAX, MIDI learn, custom preset browser (host presets only), signing and notarisation |
@@ -100,7 +100,7 @@ GitHub Actions uploads Linux VST3 and CLAP bundles (once the Linux CI job exists
 
 ## Fixed identifiers (never change once used)
 
-Chosen at milestone 1. Changing any of these later breaks saved Live Sets and Logic projects.
+Chosen at milestone 1. Changing any of these later breaks saved Live Sets, Bitwig and Logic projects.
 
 | Item | Rule |
 |---|---|
@@ -147,7 +147,7 @@ Chosen at milestone 1. Changing any of these later breaks saved Live Sets and Lo
 14. **GUI assets** are embedded as BinaryData and served through a resource provider. Dev builds may load from a localhost server for hot reload.
 15. **Original look and name.** The behaviour can match the MOOD MkII. Do not use the MOOD or Chase Bliss name, their panel artwork, or a copy of their layout, especially if the repo is public.
 16. **The plugin must stay usable without its WebView.** If WebKitGTK is missing (Linux without it, or a sandboxed host), the editor falls back to a plain JUCE editor built from the same runtime parameter list, so a live set never loses control of the plugin.
-17. **Platform code stays out of `source/dsp/`.** Anything Linux or macOS specific lives in the processor, editor or CMake, never in the DSP.
+17. **Cross-platform from the start.** No macOS-only (or Linux-only) APIs in `source/dsp/`, and only behind a JUCE abstraction or a clearly marked `#if` in the processor and editor. Platform specifics otherwise live in CMake. Code written before milestone 1b must still build on Linux once 1b starts.
 
 ## Development loop
 
@@ -202,7 +202,8 @@ Each one ends with a plugin that loads in Live (macOS), passes the required CI c
 | # | Milestone | Done when |
 |---|---|---|
 | 0 | Setup | Getting started steps 1 to 5 done: example plugin builds locally, loads in Live, CI green |
-| 1 | Template and GUI shell | Builds universal VST3, AU and CLAP on macOS in CI, and VST3 and CLAP on Linux (locally on the rig, plus the optional Linux CI job), fixed identifiers chosen, loads in Live, WebView GUI shows one knob (built from the runtime parameter list) controlling output gain, plain-editor fallback (rule 16) in place, Linux build attempted so WebView problems in Bitwig on Fedora surface early (fixing them is a separate issue, not a gate), automatable, state with schema version saves with the project |
+| 1 | Template and GUI shell | Builds universal VST3 and AU in CI, fixed identifiers chosen (the bundle ID is also the CLAP id), loads in Live, Logic smoke-tested, WebView GUI shows one knob (built from the runtime parameter list) controlling output gain, plain-editor fallback (rule 16) in place, cross-platform rules (rule 17) followed, automatable, state with schema version saves with the project |
+| 1b | Linux and Bitwig | CLAP added to the macOS build; Linux VST3 and CLAP build on Fedora locally and in the optional, non-required Linux CI job; loads in Bitwig on Fedora (CLAP first); WebView GUI works there or the fallback editor shows; the "Getting started on Linux" steps confirmed and corrected. Owned and tested by `thegdyne`; milestone 2 does not wait for it |
 | 2 | Wet channel | Delay synced to host tempo (1/16 to 1 bar) with feedback, tone and bounded feedback; then Reverb; then Slip. Delay time error under 1 sample at 44.1, 48 and 96 kHz |
 | 3 | Looper core | Record, play, overdub and clear as host parameters, loop length quantised to host bars, max 60 s. No clicks at loop boundaries (crossfade) |
 | 4 | Looper modes | Tape (varispeed and reverse), Env, then Stretch. Stretch is the hardest; accept a simple granular version first. Latency reported if needed |

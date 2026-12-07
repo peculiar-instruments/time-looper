@@ -9,7 +9,7 @@ Agents: `AGENTS.md` and `CLAUDE.md` point here. Follow this file as well as the 
 | GitHub | Role | Agent | Tests in |
 |---|---|---|---|
 | `stevebriggs-tech` | Lead developer | Codex, Intel iMac | Ableton Live (VST3) |
-| `thegdyne` | Repo owner, reviewer | Claude Code | Logic Pro (AU) |
+| `thegdyne` | Repo owner, reviewer, owns Linux and Bitwig | Claude Code | Bitwig Studio on Linux (CLAP, VST3); Logic Pro (AU) smoke tests |
 
 ## Where things go
 
@@ -38,7 +38,7 @@ The spec's milestones are the plan. Break each milestone into Task issues when y
 Add a label, and say in one line what you need:
 
 - `needs-stevebriggs-tech`: waiting on `stevebriggs-tech` (a decision, a listen in Live, a review)
-- `needs-thegdyne`: waiting on `thegdyne` (a review, a Logic test, a settings change)
+- `needs-thegdyne`: waiting on `thegdyne` (a review, a Bitwig or Logic test, a settings change)
 
 Remove the label once answered. These labels are the inbox: each of us (or our agent) starts a session by checking issues and PRs carrying our label.
 
