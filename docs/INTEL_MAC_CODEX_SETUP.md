@@ -1,0 +1,46 @@
+# Intel Mac and Codex setup
+
+Milestone 0 baseline on 2026-12-07. The source checkout was at `93c1698`, with the submodules at their pinned revisions. The example plug-in appears in hosts as **Pamplejuce Demo**. Follow [CONTRIBUTING.md](../CONTRIBUTING.md) and [AGENTS.md](../AGENTS.md) when working from the repository root in Codex. [Spec revision 5](SPEC.md) governs this baseline while [issue #3](https://github.com/thegdyne/time-looper/issues/3) and [draft PR #4](https://github.com/thegdyne/time-looper/pull/4) await a joint decision.
+
+## Local build
+
+The Intel iMac runs macOS 15.7.5 with full Xcode 16.0, Apple Clang 16.0.0, CMake 3.31.12 and Ninja 1.13.2. Verify the selected Xcode with `xcode-select -p` and use `gh auth status` from your normal terminal to verify GitHub CLI access.
+
+For a fresh checkout and a new build directory, run these commands from the repository root.
+
+```sh
+git submodule update --init --recursive
+cmake -S . -B Builds -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=x86_64
+```
+
+For an existing Intel Release build, run the build and validation commands without reconfiguring.
+
+```sh
+cmake --build Builds --config Release
+ctest --test-dir Builds --build-config Release --output-on-failure
+/usr/bin/auval -strict -v aufx P001 Pamp
+```
+
+Run `auval` from a terminal session with access to the macOS user Audio Unit registry. The Codex sandbox could not resolve the installed component during the earlier validation, and the same command passed with registry access.
+
+## Milestone 0 validation
+
+| Check | Result |
+| --- | --- |
+| Intel Release build | Passed. Ninja checked the VST3 manifest helper and found the compiled targets up to date. The incremental build emitted no warnings. |
+| CTest | 4 of 4 passed in 5.69 seconds. The tests were `one is equal to one`, `Plugin instance`, `IPP version` and `Boot performance`. |
+| Strict AU validation | Passed. `auval` reported `AU VALIDATION SUCCEEDED` for Pamplejuce Demo 0.0.1. |
+| Installed VST3 | `~/Library/Audio/Plug-Ins/VST3/Pamplejuce Demo.vst3`. The `x86_64` executable matched the Release build output byte-for-byte. |
+| Installed AU | `~/Library/Audio/Plug-Ins/Components/Pamplejuce Demo.component`. The `x86_64` executable matched the Release build output byte-for-byte. |
+| Ableton Live 12.4.16 Suite, VST3 | Passed on the Intel iMac. Steve verified discovery and instantiation, audio passthrough, enabling and disabling without audible interruption, and saving, closing and reopening the Live Set. |
+
+The dedicated **Time Looper** Live test project is stored outside the Git repository. The project was created without collecting factory packs.
+
+To repeat the host check, open **Settings → Plug-Ins** in Live, enable **Use VST3 Plug-In System Folders** and click **Rescan**. In the browser, find **Pamplejuce Demo** under VST3, insert it on an audio track and play a clip. Toggle the device during playback, then save, close and reopen the test Set.
+
+## Outstanding checks
+
+- The Logic Pro AU host check remains outstanding. Strict `auval` passed locally.
+- `pluginval` was missing from the local PATH. Local `pluginval` checks for VST3 and AU remain outstanding.
+- Apple Clang 16.0.0 rejected `-fsanitize=realtime`. A compatible LLVM toolchain is needed for the later RealtimeSanitizer build.
+- The earlier macOS CI run at `bbdb103` passed the build, tests, VST3 validation and AU validation. The push run at `93c1698` reported `startup_failure` with no jobs. [Green macOS run](https://github.com/thegdyne/time-looper/actions/runs/47893630522) · [Startup failure](https://github.com/thegdyne/time-looper/actions/runs/47900459501)
