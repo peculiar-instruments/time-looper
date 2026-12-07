@@ -1,10 +1,7 @@
 #pragma once
 
+#include "dsp/OutputGain.h"
 #include <juce_audio_processors/juce_audio_processors.h>
-
-#if (MSVC)
-#include "ipps.h"
-#endif
 
 class PluginProcessor : public juce::AudioProcessor
 {
@@ -17,7 +14,11 @@ public:
 
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
 
+#if defined(__clang__) && __has_cpp_attribute(clang::nonblocking)
+    [[clang::nonblocking]]
+#endif
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    void processBlockBypassed (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override;
@@ -39,5 +40,9 @@ public:
     void setStateInformation (const void* data, int sizeInBytes) override;
 
 private:
+    juce::AudioProcessorValueTreeState parameters;
+    const std::atomic<float>& outputGainDb;
+    dsp::OutputGain outputGain;
+
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PluginProcessor)
 };

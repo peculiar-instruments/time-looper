@@ -1,0 +1,71 @@
+:root {
+  color-scheme: dark;
+  font-family: system-ui, sans-serif;
+  background: #161c22;
+  color: #f1f2e9;
+}
+
+body { margin: 0; }
+
+main {
+  min-height: 100vh;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 22px;
+}
+
+h1 {
+  margin: 0;
+  font-size: 20px;
+  letter-spacing: .06em;
+}
+
+#controls {
+  display: flex;
+  gap: 24px;
+}
+
+.control {
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+  font-size: 14px;
+}
+
+.dial {
+  position: relative;
+  width: 86px;
+  height: 86px;
+  border: 1px solid #71808d;
+  border-radius: 50%;
+  background: #26333e;
+}
+
+.dial:focus-within {
+  outline: 2px solid #a9e6bc;
+  outline-offset: 3px;
+}
+
+.dial::before {
+  position: absolute;
+  inset: 8px;
+  content: "";
+  transform: rotate(var(--angle, 135deg));
+  background: linear-gradient(#a9e6bc, #a9e6bc) top center / 3px 17px no-repeat;
+}
+
+.dial input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: ew-resize;
+}
+
+output {
+  color: #a9e6bc;
+  font-variant-numeric: tabular-nums;
+}

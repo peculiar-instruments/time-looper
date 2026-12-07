@@ -25,12 +25,12 @@ set(PROJECT_NAME "Pamplejuce")
 #   set(PROJECT_NAME "MyPlugin_v${MAJOR_VERSION}")
 # Doing so enables major versions to show up in IDEs and DAWs as separate plugins
 # allowing you to change parameters and behavior without breaking existing user projects
-set(PRODUCT_NAME "Pamplejuce Demo")
+set(PRODUCT_NAME "Time Looper")
 
 # Change me! Used for the MacOS bundle name and Installers
 set(COMPANY_NAME "Pamplejuce Company")
 
-# Change me! Used for the MacOS bundle identifier (and signing)
+# Retain the template bundle ID and plug-in codes until the decision in issue #7.
 set(BUNDLE_ID "com.pamplejuce.pamplejuce")
 
 # Change me! Set the plugin formats you want built
@@ -72,6 +72,7 @@ juce_add_plugin("${PROJECT_NAME}"
     ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/packaging/icon.png"
 
     # Change me!
+    NEEDS_WEB_BROWSER TRUE
     COMPANY_NAME "${COMPANY_NAME}"
     BUNDLE_ID "${BUNDLE_ID}"
 
@@ -116,7 +117,15 @@ file(GLOB_RECURSE SourceFiles CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/sou
 target_sources(SharedCode INTERFACE ${SourceFiles})
 
 # Adds a BinaryData target for embedding assets into the binary
-pamplejuce_add_assets()
+juce_add_binary_data(TimeLooperUI
+    HEADER_NAME TimeLooperUI.h
+    NAMESPACE TimeLooperUI
+    SOURCES
+        source/ui/index.html
+        source/ui/style.css
+        source/ui/app.js
+        JUCE/modules/juce_gui_extra/native/typescript/webview-interop/dist/index.js)
+set_target_properties(TimeLooperUI PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
 
 # MacOS only: Cleans up folder and target organization on Xcode.
 pamplejuce_xcode_prettify()
@@ -125,8 +134,7 @@ pamplejuce_xcode_prettify()
 target_compile_definitions(SharedCode
     INTERFACE
 
-    # JUCE_WEB_BROWSER and JUCE_USE_CURL off by default
-    JUCE_WEB_BROWSER=0  # If you set this to 1, add `NEEDS_WEB_BROWSER TRUE` to the `juce_add_plugin` call
+    JUCE_WEB_BROWSER=1
     JUCE_USE_CURL=0     # If you set this to 1, add `NEEDS_CURL TRUE` to the `juce_add_plugin` call
     JUCE_VST3_CAN_REPLACE_VST2=0
 
@@ -137,8 +145,6 @@ target_compile_definitions(SharedCode
     CMAKE_BUILD_TYPE="${CMAKE_BUILD_TYPE}"
     VERSION="${CURRENT_VERSION}"
 
-    # JucePlugin_Name is for some reason doesn't use the nicer PRODUCT_NAME
-    PRODUCT_NAME_WITHOUT_VERSION="Pamplejuce"
 )
 
 # Link to any other modules you added (with juce_add_module) here!
@@ -148,7 +154,7 @@ target_compile_definitions(SharedCode
 # This allows the JUCE plugin targets and the Tests target to link against it
 target_link_libraries(SharedCode
     INTERFACE
-    Assets
+    TimeLooperUI
     melatonin_inspector
     juce_audio_utils
     juce_audio_processors
