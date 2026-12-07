@@ -6,8 +6,9 @@ on:
   push:
     branches: [main]
     paths-ignore: ['docs/**', '**.md']
+  # No paths-ignore on PRs: the required "macOS" check must always report.
+  # The "changes" job below skips the build for docs/.md-only PRs instead.
   pull_request:
-    paths-ignore: ['docs/**', '**.md']
 
 # When pushing new commits, cancel any running builds on that branch
 concurrency:
@@ -30,20 +31,50 @@ defaults:
 # jobs are run in parallel on different machines
 # all steps run in series
 jobs:
+  # Decides whether a PR touches anything besides docs/ and .md files.
+  # Non-PR events always build.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+    steps:
+      - id: filter
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          files=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename')
+          echo "$files"
+          if echo "$files" | grep -qvE '^docs/|\.md$'; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Docs-only change, the macOS build will be skipped"
+            echo "code=false" >> "$GITHUB_OUTPUT"
+          fi
+
   build_and_test:
-    # don't double run on PRs
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.event.pull_request.base.repo.full_name
-    name: ${{ matrix.name }}
-    runs-on: ${{ matrix.os }}
+    needs: changes
+    # Skipped (which counts as passing for the required check) only when the
+    # PR is docs-only. If "changes" fails, the build still runs.
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    # Plain job name, no matrix: a skipped matrix job reports as "matrix.name",
+    # which never satisfies the required "macOS" check.
+    name: macOS
+    runs-on: macos-15
     timeout-minutes: 30
-    strategy:
-      fail-fast: false # show all errors for each platform (vs. cancel jobs on error)
-      matrix:
-        include:
-          - name: macOS
-            os: macos-15
-            pluginval-binary: pluginval.app/Contents/MacOS/pluginval
-            extra-flags: -G Ninja -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+    env:
+      PLUGINVAL_BINARY: pluginval.app/Contents/MacOS/pluginval
+      EXTRA_FLAGS: -G Ninja -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
 
     steps:
       # Setup MSVC toolchain and developer command prompt (Windows)
@@ -88,7 +119,7 @@ jobs:
         uses: mozilla-actions/sccache-action@v0.0.11
 
       - name: Configure
-        run: cmake -B ${{ env.BUILD_DIR }} -DCMAKE_BUILD_TYPE=${{ env.BUILD_TYPE}} -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache ${{ matrix.extra-flags }} .
+        run: cmake -B ${{ env.BUILD_DIR }} -DCMAKE_BUILD_TYPE=${{ env.BUILD_TYPE}} -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache ${{ env.EXTRA_FLAGS }} .
 
       - name: Build
         run: cmake --build ${{ env.BUILD_DIR }} --config ${{ env.BUILD_TYPE }}
@@ -117,7 +148,32 @@ jobs:
         run: |
           curl -LO "https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_${{ runner.os }}.zip"
           7z x pluginval_${{ runner.os }}.zip
-          ${{ matrix.pluginval-binary }} --strictness-level 10 --verbose --validate "${{ env.VST3_PATH }}"
+          ${{ env.PLUGINVAL_BINARY }} --strictness-level 10 --verbose --validate "${{ env.VST3_PATH }}"
+
+      - name: auval (macOS)
+        if: ${{ runner.os == 'macOS' }}
+        run: |
+          # Read the AU's type/subtype/manufacturer from the built bundle so
+          # this keeps working when the plugin codes change.
+          plist="${{ env.AU_PATH }}/Contents/Info.plist"
+          au_type=$(/usr/libexec/PlistBuddy -c "Print :AudioComponents:0:type" "$plist")
+          au_subtype=$(/usr/libexec/PlistBuddy -c "Print :AudioComponents:0:subtype" "$plist")
+          au_manu=$(/usr/libexec/PlistBuddy -c "Print :AudioComponents:0:manufacturer" "$plist")
+          echo "AU: $au_type $au_subtype $au_manu"
+
+          mkdir -p ~/Library/Audio/Plug-Ins/Components
+          ditto "${{ env.AU_PATH }}" ~/Library/Audio/Plug-Ins/Components/"$(basename "${{ env.AU_PATH }}")"
+          killall -9 AudioComponentRegistrar 2>/dev/null || true
+
+          # The component registry can take a moment to pick up a new AU
+          for i in 1 2 3 4 5; do
+            auval -a | grep -q "$au_type $au_subtype $au_manu" && break
+            echo "Waiting for the AU to register ($i)"
+            sleep 3
+          done
+
+          auval -strict -v "$au_type" "$au_subtype" "$au_manu" | tee auval.log
+          grep -q "AU VALIDATION SUCCEEDED" auval.log
 
       - name: Import Certificates (macOS)
         uses: sudara/basic-macos-keychain-action@v1
