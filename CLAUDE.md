@@ -1,6 +1,8 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository. `AGENTS.md` is a symlink to it, so Codex reads the same file.
+
+**Before any task, read [CONTRIBUTING.md](CONTRIBUTING.md)**: how `stevebriggs-tech` and `thegdyne` split decisions, use issues, PRs and `needs-*` labels, and leave handoff comments so either agent can pick up the other's work. Plugin behaviour lives in [docs/SPEC.md](docs/SPEC.md).
 
 ## First-Time Setup
 
