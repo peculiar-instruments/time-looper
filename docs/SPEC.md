@@ -14,7 +14,7 @@ One plugin, one repo. If a second plugin follows, shared code gets pulled into a
 
 | Item | Choice |
 |---|---|
-| OS | macOS, universal binary (arm64 + x86_64). Linux x86_64, tested on Fedora 45 |
+| OS | macOS, universal binary (arm64 + x86_64). Linux x86_64, tested on Fedora 45 (including image-based Fedora, e.g. bootc/Atomic) with Bitwig 6.x |
 | Hosts | Primary: Ableton Live on macOS (VST3) and Bitwig Studio on Linux (CLAP, with VST3 as fallback). Secondary: Logic Pro (AU), built and validated in CI but not hand-tested every milestone. Do not mix formats of the plugin in one Live Set or Bitwig project |
 | Formats | macOS: VST3, AU, CLAP. Linux: VST3, CLAP. All from one JUCE project; CLAP via `clap-juce-extensions` |
 | Bus layouts | mono to stereo, stereo to stereo |
@@ -70,20 +70,21 @@ GitHub Actions uploads the VST3 and AU bundles as build artifacts. Download the 
 
 ## Getting started on Linux (Fedora)
 
-For the Bitwig rig. Assumes Fedora 45 Workstation, x86_64. Package names are a first pass and need checking on a real Fedora 45 install.
+For the Bitwig rig. Assumes Fedora 45, x86_64. On an image-based Fedora (bootc, Silverblue/Atomic) the host's packages can't be changed with `dnf`: build inside a Fedora 45 toolbox or distrobox container, and put runtime libraries (step 2) into the host image instead. Package names are a first pass and need checking on a real Fedora 45 install.
 
 1. **Build tools and JUCE dependencies:**
    `sudo dnf install git gh cmake ninja-build gcc-c++ clang alsa-lib-devel pipewire-jack-audio-connection-kit-devel freetype-devel fontconfig-devel libcurl-devel libX11-devel libXcomposite-devel libXcursor-devel libXext-devel libXinerama-devel libXrandr-devel libXrender-devel libXi-devel mesa-libGLU-devel mesa-libEGL-devel webkit2gtk4.1-devel gtk3-devel`
-2. **Why the `-devel` packages matter at runtime too:** JUCE's Linux WebView loads WebKitGTK with `dlopen("libwebkit2gtk-4.1.so")` (also `libgtk-3.so`, `libsoup-3.0.so`, `libjavascriptcoregtk-4.1.so`), the unversioned names. On Fedora those symlinks ship in the `-devel` packages, so a machine with only the runtime packages may show no GUI. To confirm on Fedora 45; see rule 16.
+2. **Why the `-devel` packages matter at runtime too:** JUCE's Linux WebView loads WebKitGTK with `dlopen("libwebkit2gtk-4.1.so")` (also `libgtk-3.so`, `libsoup-3.0.so`, `libjavascriptcoregtk-4.1.so`), the unversioned names. On Fedora those symlinks ship in the `-devel` packages, so a machine with only the runtime packages may show no GUI. To confirm on Fedora 45; see rule 16. These libraries are needed wherever Bitwig runs (the host image), not only where the plugin is built.
 3. **pluginval and clap-validator:** download the Linux builds from github.com/Tracktion/pluginval and github.com/free-audio/clap-validator releases and put them on your PATH.
 4. **Repo and first build:** same as step 4 of the Mac guide. Plugins are copied to `~/.vst3` and `~/.clap`.
 5. **Load in Bitwig:** Settings > Locations > Plug-ins, make sure `~/.clap` and `~/.vst3` are scanned, rescan, and add the plugin to a track. Prefer the CLAP version.
-6. **Bitwig install:** the `.deb` install (or the binary run outside the sandbox) sees `~/.clap` and `~/.vst3` and the system WebKitGTK. The Flatpak build runs in a sandbox that may hide both: plugin paths need Flatpak filesystem overrides, and the Flatpak runtime does not include WebKitGTK, so the WebView GUI will likely not load there (rule 16 covers this).
-7. **RealtimeSanitizer:** Fedora's clang supports `-fsanitize=realtime` directly, so the RealtimeSanitizer build is easier here than on an Intel Mac.
+6. **Display:** JUCE on Linux is X11 only, as is Bitwig, so on a Wayland compositor (GNOME, KDE, labwc and other wlroots compositors) both run through XWayland. The WebView embeds a GTK window into the plugin's X11 window, so GTK must also use X11 (`GDK_BACKEND=x11` if it doesn't by default). Headless rigs viewed over VNC may also need WebKit's GPU compositing turned off (`WEBKIT_DISABLE_COMPOSITING_MODE=1` is the usual switch). Both are guesses until tried; rule 16 is the safety net.
+7. **Bitwig install:** the `.deb` install (or the binary run outside the sandbox) sees `~/.clap` and `~/.vst3` and the system WebKitGTK. The Flatpak build runs in a sandbox that may hide both: plugin paths need Flatpak filesystem overrides, and the Flatpak runtime does not include WebKitGTK, so the WebView GUI will likely not load there (rule 16 covers this).
+8. **RealtimeSanitizer:** Fedora's clang supports `-fsanitize=realtime` directly, so the RealtimeSanitizer build is easier here than on an Intel Mac.
 
 ### Getting builds to the Bitwig rig
 
-GitHub Actions uploads Linux VST3 and CLAP bundles (once the Linux CI job exists, see below). Copy the `.clap` file to `~/.clap` and the `.vst3` folder to `~/.vst3`, then rescan in Bitwig. Building locally on the rig is just as quick and tests the real system.
+GitHub Actions uploads Linux VST3 and CLAP bundles (once the Linux CI job exists, see below). Copy the `.clap` file to `~/.clap` and the `.vst3` folder to `~/.vst3`, then rescan in Bitwig. These are user folders, so this works on image-based systems without rebuilding the OS image. Building in a container on the rig is just as quick and tests the real system.
 
 ## Stack
 
@@ -213,4 +214,4 @@ Each one ends with a plugin that loads in Live (macOS) and Bitwig (Linux), passe
 2. Public or private repo, and licence. Private and personal use: licence barely matters. Public and free: JUCE under AGPLv3 is simplest (the plugin's source must stay open, including the JS UI). Closed and free: JUCE Starter tier (check the EULA).
 3. Which MOOD MkII behaviours matter most? Worth listing from the pedal's manual before milestone 2, e.g. whether the looper should record continuously so it can capture what just happened (changes rule 9).
 4. Which Ableton Live, Bitwig Studio and Logic versions to test against, and whether Bitwig on the rig is the `.deb` or the Flatpak install.
-5. CPU budget per instance.
+5. CPU budget per instance. The Linux rig runs 256 samples at 48 kHz (about 5.3 ms) live and 128 when recording; budget numbers stay provisional until that rig's hardware settles.
