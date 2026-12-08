@@ -47,14 +47,10 @@ v1 matches the reference pedal's behaviour, described from its public user manua
 - [ ] Mono in to stereo out (spec bus layouts).
 - [ ] Input trim with meter; no setting exceeds 0 dBFS (rules 8, 12).
 
-## Decide in review
+## Pedal options
 
-Pedal behaviours not yet sorted into v1 or post-v1. Proposed default in brackets; change it in this PR.
-
-- Ramping modulator on Clock, Mix, Time, Modify, Length (pp. 46-47) [v1, Clock and Mix only]
-- Classic mode (bendy delay, ringing reverb, aliased slip, degrading loops) (p. 42) [post-v1]
-- Fade (overdubs decay), Direct micro-loop, Trails, Dry kill, No dub (pp. 14-17) [v1, they are small switches]
-- Internal channel sync: loop length follows wet Time or the reverse (p. 17) [post-v1]
+- [ ] Ramping (pp. 46-47): a slow modulator that sweeps a knob between two positions by itself. v1 targets Clock and Mix only; its phase comes from the central clock.
+- [ ] The small switches (pp. 14-17): Fade (overdubs decay), Direct micro-loop, Trails, Dry kill, No dub. In v1; players rely on them.
 
 ## Hardware-only, replaced by host features
 
@@ -62,6 +58,9 @@ Footswitch hold and latch timing, 122 preset slots (host presets instead), true 
 
 ## Post-v1
 
+- **Required first after v1: internal channel sync** (p. 17), where loop length follows wet Time, or wet Time steps relate to loop length. Kept out of v1 to keep the first delivery simple, but matching the pedal requires it, so it is committed, not optional. It is the first thing delivered once the key v1 items are in.
+- Classic mode (bendy delay, ringing reverb, aliased slip, degrading loops) (p. 42).
+- Ramping on Time, Modify and Length.
 - **Host sync milestone** on the same central clock: Sync/Free switch, note-value delay times (DAW set, 1/64 to bars, straight, dotted, triplet), bar-locked looping, tempo-change behaviour, what Clock does while synced (#8, #12).
 - Reverb A/B wash studies, musical-sophistication benchmarks, extra reverb controls (damping, modulation, degradation, placement) (#10, #13).
 - Surround, binaural and Ambisonics outputs (#10).
