@@ -8,7 +8,7 @@ A free audio plugin for Ableton Live on macOS that recreates the behaviour of th
 
 Written mostly by Claude Code, judged by ear. Claude Code checks it is correct and stable; the author decides whether it sounds and feels right.
 
-One plugin, one repo. If a second plugin follows, shared code gets pulled into a template then, not now.
+One repo, built as a shared engine plus this plugin's DSP as the first "capsule". v1 ships only this plugin. Agreed direction for v1: [DIRECTION.md](DIRECTION.md).
 
 ## Targets
 
@@ -103,6 +103,8 @@ Chosen at milestone 1. Changing any of these later breaks saved Live Sets and Lo
     params/Params.h          single parameter table: id, name, range, default, skew, unit; plus routing and mode tables
     PluginProcessor.*        thin: fills Transport from the playhead, wires params to dsp, saves state
     PluginEditor.*           thin: hosts the WebView, binds params
+    engine/                  shared shell: central clock, IO, bypass, params and state, GUI shell
+    capsules/time-looper/    this plugin's DSP, control table, layout and presets
     ui/                      index.html, style.css, app.js, assets (embedded as BinaryData)
   tools/render/              console app: runs dsp offline, fills Transport from CLI args, writes WAV + report.json
   tests/                     Catch2
@@ -117,14 +119,14 @@ Chosen at milestone 1. Changing any of these later breaks saved Live Sets and Lo
 3. **Realtime rules in `processBlock`:** no allocation, no locks, no file or network IO, no logging. `ScopedNoDenormals` at the top. Allocate every buffer in `prepareToPlay` for the maximum loop length (rule 9) and block size. Mark realtime functions `[[clang::nonblocking]]` so RealtimeSanitizer checks them.
 4. **Any block size, any sample rate.** Smoothing and tempo-derived values are computed per sample, not per block, so output does not depend on block size.
 5. **Smooth every continuous parameter** (about 20 ms) to avoid zipper noise.
-6. **Tempo through `Transport`.** The processor fills `Transport` from the playhead every block; the DSP only sees `Transport`. Synced times follow the host tempo, including tempo changes. When the transport is stopped, use the last known BPM and free-run from there.
+6. **Tempo through `Transport`.** The processor fills `Transport` from the playhead every block; the DSP only sees `Transport`. v1 free-runs on its own clock; host tempo sync arrives in milestone 6. Synced times follow the host tempo, including tempo changes. When the transport is stopped, use the last known BPM and free-run from there.
 7. **Tempo change on a running delay:** crossfade to the new time (no pitch glide). Slip mode is where pitch artefacts are intentional.
 8. **Feedback is bounded.** Soft-clip inside every feedback path so no setting can exceed 0 dBFS or run away.
 9. **Maximum loop length: 60 s** at up to 96 kHz stereo (about 46 MB RAM per instance).
-10. **Latency.** Target zero. If any mode needs latency (Stretch, Slip), report it with `setLatencySamples` and delay the dry path to match.
+10. **Latency: zero.** The plugin reports 0 samples of latency in every v1 mode: no lookahead, no block buffering, and the dry signal passes with no delay. Choose designs that need none (granular Stretch and Slip read from the past). A test checks `getLatencySamples() == 0`. Any change to this needs both contributors to agree in a spec PR.
 11. **Looper transport is host parameters.** Record, play, overdub and clear are automatable parameters so Live's MIDI map, Logic's controller assignments and automation can reach them.
 12. **Input level control with a meter.** Modular signals arrive hot; the input stage must handle that without clipping the wet or loop paths.
-13. **State:** all parameters plus a schema version field, so parameters can be added later. Loop audio is not saved with the project in v1.
+13. **State:** all parameters plus a schema version field, so parameters can be added later. A test round-trips every parameter through saved state. Loop audio is not saved with the project in v1.
 14. **GUI assets** are embedded as BinaryData and served through a resource provider. Dev builds may load from a localhost server for hot reload.
 15. **Original look and name.** The behaviour can match the MOOD MkII. Do not use the MOOD or Chase Bliss name, their panel artwork, or a copy of their layout, especially if the repo is public.
 
@@ -146,18 +148,20 @@ Tests the plugin must pass, in CI:
 - Same behaviour at 44.1, 48 and 96 kHz (times scale correctly).
 - Tails end: looper cleared, feedback below self-oscillation, freeze off; silence in, output below -90 dBFS within the longest decay plus 1 s.
 - RealtimeSanitizer build runs the render with no violations.
+- Reported latency is 0 samples (rule 10).
+- Save and reload: every parameter set to a non-default value comes back the same in a fresh instance (rule 13).
 
 When something sounds wrong, give Claude Code a reference ("like this WAV", ideally a recording of the real pedal) or ask for 3 variants to A/B, rather than describing it in adjectives.
 
 ## The plugin
 
-Our interpretation of the MOOD MkII, refined by ear as we go.
+Our interpretation of the MOOD MkII, refined by ear as we go. The v1 behaviour list is [BEHAVIOUR.md](BEHAVIOUR.md); where it and this section differ, it wins.
 
 | Section | Function |
 |---|---|
 | Wet channel | One of: Delay (tempo-synced or free, feedback, tone), Reverb, Slip (pitch and time smear of the delay line) |
 | Loop channel | Micro-looper: record, play, overdub, clear. Modes: Env (playback follows input level), Tape (speed and direction), Stretch (time-stretch without pitch change) |
-| Clock | One control sets delay time and loop length, synced to host tempo or free |
+| Clock | One control sets delay time and loop length. Free-running in v1; host sync in milestone 6 |
 | Routing | Three modes: wet into loop, loop into wet, parallel |
 | Per channel | Level, a mode selector, a "modify" control whose meaning depends on mode |
 | Global | Mix, input level with meter, bypass |
@@ -170,15 +174,16 @@ Each one ends with a plugin that loads in Live and Logic and passes CI.
 |---|---|---|
 | 0 | Setup | Getting started steps 1 to 5 done: example plugin builds locally, loads in Live, CI green |
 | 1 | Template and GUI shell | Builds universal VST3 and AU in CI, fixed identifiers chosen, loads in Live and Logic, WebView GUI shows one knob (built from the runtime parameter list) controlling output gain, automatable, state with schema version saves with the project |
-| 2 | Wet channel | Delay synced to host tempo (1/16 to 1 bar) with feedback, tone and bounded feedback; then Reverb; then Slip. Delay time error under 1 sample at 44.1, 48 and 96 kHz |
-| 3 | Looper core | Record, play, overdub and clear as host parameters, loop length quantised to host bars, max 60 s. No clicks at loop boundaries (crossfade) |
-| 4 | Looper modes | Tape (varispeed and reverse), Env, then Stretch. Stretch is the hardest; accept a simple granular version first. Latency reported if needed |
+| 2 | Wet channel | Central free-running clock; Delay (free time, feedback, tone, bounded feedback); then Reverb; then Slip; then Freeze, per [BEHAVIOUR.md](BEHAVIOUR.md). Delay time error under 1 sample at 44.1, 48 and 96 kHz |
+| 3 | Looper core | Always-listening capture, play, overdub and clear as host parameters, loop length from Clock (half or full), max 60 s. No clicks at loop boundaries (crossfade) |
+| 4 | Looper modes | Tape (varispeed and reverse), Env, then Stretch. Stretch is the hardest; accept a simple granular version first. No added latency (rule 10) |
 | 5 | Routing and finish | Three routing modes, modify controls, final GUI design, factory presets as host presets |
+| 6 | Host sync (post-v1) | Sync/Free switch, note-value delay times, bar-locked looping, tempo-change behaviour, on the same central clock |
 
 ## Open questions
 
 1. Plugin name, and an original visual direction for the GUI.
 2. Public or private repo, and licence. Private and personal use: licence barely matters. Public and free: JUCE under AGPLv3 is simplest (the plugin's source must stay open, including the JS UI). Closed and free: JUCE Starter tier (check the EULA).
-3. Which MOOD MkII behaviours matter most? Worth listing from the pedal's manual before milestone 2, e.g. whether the looper should record continuously so it can capture what just happened (changes rule 9).
+3. Which MOOD MkII behaviours matter most? Worth listing from the pedal's manual before milestone 2, e.g. whether the looper should record continuously so it can capture what just happened (changes rule 9). Answered in [BEHAVIOUR.md](BEHAVIOUR.md).
 4. Which Ableton Live version and Logic version to test against.
 5. CPU budget per instance.
