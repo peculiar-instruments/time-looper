@@ -68,7 +68,7 @@ v1 matches the reference pedal's behaviour, described from its public user manua
 - [ ] Mappings saved with the project state, schema-versioned (rule 13).
 - [ ] Realtime: fixed 16 x 128 lookup on the audio thread, lock-free queue to the message thread, applied as host parameter changes with gestures, so automation and GUI agree (rules 3, 11).
 - [ ] Listens on all MIDI channels by default; the host decides what MIDI reaches the plugin.
-- [ ] Needs MIDI input: AU type `aumf` instead of `aufx` (decide before #7 identifiers freeze).
+- [ ] Needs MIDI input: AU type `aumf` instead of `aufx` (decided 2026-12-08, replaces the #7 choice).
 
 ## Hardware-only, replaced by host features
 

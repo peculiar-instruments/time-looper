@@ -81,7 +81,7 @@ MIDI control lives in the engine, so every capsule gets it for free. Three parts
 
 How it stays realtime-safe and host-friendly: CCs arrive on the audio thread and are looked up in a fixed 16 x 128 table (no allocation, no locks). The latest value per CC goes into a lock-free queue, and the message thread applies it as a normal host parameter change (with begin and end of a gesture), so host automation, undo and the GUI all see the same values. Learn works the same way: the audio thread only reports "CC n arrived", the message thread makes the mapping.
 
-The plugin needs MIDI input for this, which changes the AU type from `aufx` to `aumf` (a "MIDI-controlled effect"; still an audio effect slot in Logic). That has to be settled before the identifiers in #7 are frozen at milestone 1.
+The plugin needs MIDI input for this, which changes the AU type from `aufx` to `aumf` (a "MIDI-controlled effect"; still an audio effect slot in Logic). `aumf` is the standard type for an effect that takes MIDI, and JUCE picks it automatically when MIDI input is on. `thegdyne` decided on `aumf` (2026-12-08); it replaces `aufx` in the #7 identifiers, before they freeze at milestone 1.
 
 This is the same design as `thegdyne`'s noise-engine MIDI learn (arm, first CC wins, replace, pickup), which has worked well there.
 
