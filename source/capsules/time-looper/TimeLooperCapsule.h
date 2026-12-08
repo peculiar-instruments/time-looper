@@ -152,8 +152,9 @@ public:
         else
             reverb.tick (wetInLeft, wetInRight, wetLeft, wetRight);
 
-        outLeft = modeGain * wetLeft + loopLeft;
-        outRight = modeGain * wetRight + loopRight;
+        // Soft clip: close to linear at musical levels, holds the wet under 0 dBFS.
+        outLeft = modeGain * softClip (wetLeft) + loopLeft;
+        outRight = modeGain * softClip (wetRight) + loopRight;
     }
 
 private:

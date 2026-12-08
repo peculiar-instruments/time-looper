@@ -5,6 +5,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cstdint>
+#include <functional>
 #include <random>
 
 namespace
@@ -284,39 +285,67 @@ TEST_CASE ("Changing routing crossfades instead of clicking", "[prototype][routi
     CHECK (largestStep < 0.01f);
 }
 
-TEST_CASE ("Reverb leaves headroom on full-scale noise", "[prototype][reverb]")
+namespace
 {
-    for (const auto time : { 0.0f, 50.0f, 100.0f })
-        for (const auto modify : { 0.0f, 50.0f, 100.0f })
-        {
-            CAPTURE (time, modify);
-            PluginProcessor processor;
-            set (processor, timelooper::param::mix.id, 100.0f);
-            set (processor, timelooper::param::wetTime.id, time);
-            set (processor, timelooper::param::wetModify.id, modify);
-            processor.prepareToPlay (48000.0, 64);
+struct WetLevel
+{
+    double gainDb;
+    float peak;
+};
 
-            std::vector<float> noise (48000 * 4);
-            std::mt19937 random (11);
-            std::uniform_real_distribution<float> unit (-1.0f, 1.0f);
-            for (auto& sample : noise)
-                sample = unit (random);
-            const auto output = render (processor, noise);
-            auto peakOut = 0.0f;
-            for (const auto sample : output)
-                peakOut = std::max (peakOut, std::abs (sample));
-            CHECK (peakOut < 1.0f);
+// Renders noise at 100% Mix and reports output level against input level (second half) and peak.
+WetLevel measureWet (float wetMode, float time, float modify, float noiseAmplitude, bool gaussian)
+{
+    PluginProcessor processor;
+    set (processor, timelooper::param::mix.id, 100.0f);
+    set (processor, timelooper::param::wetMode.id, wetMode);
+    set (processor, timelooper::param::wetTime.id, time);
+    set (processor, timelooper::param::wetModify.id, modify);
+    processor.prepareToPlay (48000.0, 64);
 
-            double inPower = 0.0, outPower = 0.0;
-            for (auto i = output.size() / 2; i < output.size(); ++i)
+    std::vector<float> noise (48000 * 4);
+    std::mt19937 random (11);
+    std::uniform_real_distribution<float> uniform (-1.0f, 1.0f);
+    std::normal_distribution<float> normal (0.0f, 1.0f);
+    for (auto& sample : noise)
+        sample = std::clamp (noiseAmplitude * (gaussian ? normal (random) : uniform (random)), -1.0f, 1.0f);
+    const auto output = render (processor, noise);
+
+    double inPower = 0.0, outPower = 0.0;
+    auto peak = 0.0f;
+    for (std::size_t i = 0; i < output.size(); ++i)
+        peak = std::max (peak, std::abs (output[i]));
+    for (auto i = output.size() / 2; i < output.size(); ++i)
+    {
+        inPower += static_cast<double> (noise[i]) * noise[i];
+        outPower += static_cast<double> (output[i]) * output[i];
+    }
+    return { 10.0 * std::log10 (outPower / inPower), peak };
+}
+}
+
+TEST_CASE ("100% wet is about as loud as the dry, and never over 0 dBFS", "[prototype][reverb][level]")
+{
+    for (const auto mode : { 0.0f, 1.0f })
+        for (const auto time : { 0.0f, 50.0f, 100.0f })
+            for (const auto modify : { 0.0f, 50.0f, 100.0f })
             {
-                inPower += static_cast<double> (noise[i]) * noise[i];
-                outPower += static_cast<double> (output[i]) * output[i];
+                CAPTURE (mode, time, modify);
+
+                // Musical level (about -18 dBFS RMS): matched loudness. Delay at max Modify
+                // is infinite feedback and builds up by design, so it is only bounded.
+                const auto musical = measureWet (mode, time, modify, 0.125f, true);
+                CAPTURE (musical.gainDb);
+                if (mode == 0.0f || modify <= 50.0f)
+                {
+                    CHECK (musical.gainDb >= -3.0);
+                    CHECK (musical.gainDb <= 3.0);
+                }
+
+                // Full-scale noise: peaks stay under 0 dBFS.
+                const auto loud = measureWet (mode, time, modify, 1.0f, false);
+                CHECK (loud.peak <= 1.0f);
             }
-            const auto gainDb = 10.0 * std::log10 (outPower / inPower);
-            CAPTURE (gainDb);
-            CHECK (gainDb <= -3.0);
-        }
 }
 
 TEST_CASE ("Unknown parameters in a saved state are skipped, not fatal", "[prototype][state]")
@@ -336,4 +365,85 @@ TEST_CASE ("Unknown parameters in a saved state are skipped, not fatal", "[proto
     restored.setStateInformation (state.getData(), static_cast<int> (state.getSize()));
     auto& time = parameter (restored, timelooper::param::wetTime.id);
     CHECK (time.convertFrom0to1 (time.getValue()) == Catch::Approx (25.0f));
+}
+
+namespace
+{
+// A noise burst then silence, through the whole processor at 100% Mix.
+std::vector<float> burstResponse (const std::function<void (PluginProcessor&)>& configure)
+{
+    PluginProcessor processor;
+    set (processor, timelooper::param::mix.id, 100.0f);
+    configure (processor);
+    processor.prepareToPlay (48000.0, 64);
+
+    std::vector<float> input (48000 * 3, 0.0f);
+    std::mt19937 random (5);
+    std::normal_distribution<float> normal (0.0f, 0.125f);
+    for (std::size_t i = 0; i < 4000; ++i)
+        input[i] = normal (random);
+    return render (processor, input);
+}
+
+// How different two renders are, in dB relative to the first one's power (0 dB = unrelated or silent).
+double differenceDb (const std::vector<float>& a, const std::vector<float>& b)
+{
+    double error = 0.0, power = 0.0;
+    for (std::size_t i = 0; i < a.size(); ++i)
+    {
+        error += static_cast<double> (a[i] - b[i]) * (a[i] - b[i]);
+        power += static_cast<double> (a[i]) * a[i];
+    }
+    return 10.0 * std::log10 (error / power + 1.0e-12);
+}
+}
+
+TEST_CASE ("Every wet knob audibly changes the wet sound, in both modes", "[prototype][knobs]")
+{
+    struct Knob
+    {
+        const char* id;
+        float low;
+        float high;
+    };
+    const std::array<Knob, 3> knobs {
+        Knob { timelooper::param::wetTime.id, 10.0f, 90.0f },
+        Knob { timelooper::param::wetModify.id, 10.0f, 90.0f },
+        Knob { timelooper::param::clock.id, 4.0f, 10.0f },
+    };
+
+    for (const auto mode : { 0.0f, 1.0f })
+        for (const auto& knob : knobs)
+        {
+            CAPTURE (mode, knob.id);
+            const auto setup = [&] (float value) {
+                return [=] (PluginProcessor& processor) {
+                    set (processor, timelooper::param::wetMode.id, mode);
+                    set (processor, knob.id, value);
+                };
+            };
+            const auto low = burstResponse (setup (knob.low));
+            const auto high = burstResponse (setup (knob.high));
+
+            // Not silent, and clearly different (error within 6 dB of the signal itself).
+            auto peak = 0.0f;
+            for (const auto sample : low)
+                peak = std::max (peak, std::abs (sample));
+            CHECK (peak > 0.01f);
+            CHECK (differenceDb (low, high) > -6.0);
+        }
+}
+
+TEST_CASE ("Wet switches change the sound: mode, routing, freeze", "[prototype][knobs]")
+{
+    const auto reverb = burstResponse ([] (PluginProcessor& p) { set (p, timelooper::param::wetMode.id, 0.0f); });
+    const auto delay = burstResponse ([] (PluginProcessor& p) { set (p, timelooper::param::wetMode.id, 1.0f); });
+    CHECK (differenceDb (reverb, delay) > -6.0);
+
+    // Routing "Loop" feeds the wet from the (still empty) loop, so the burst no longer reaches it.
+    const auto fromLoop = burstResponse ([] (PluginProcessor& p) { set (p, timelooper::param::routing.id, 1.0f); });
+    auto peak = 0.0f;
+    for (const auto sample : fromLoop)
+        peak = std::max (peak, std::abs (sample));
+    CHECK (peak < 1.0e-6f);
 }

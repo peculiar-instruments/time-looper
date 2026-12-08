@@ -20,9 +20,10 @@ public:
     static constexpr int minimumSize = 600;
     static constexpr int maximumSize = 15000;
     static constexpr std::array<float, 8> tapPositions { 0.11f, 0.19f, 0.28f, 0.37f, 0.49f, 0.61f, 0.78f, 1.0f };
-    // The taps add up to about 5x, and the feedback adds more. This keeps full-scale
-    // noise below 0 dBFS peak at any Time/Modify (about -10 dB RMS). Set by ear later.
-    static constexpr float outputLevel = 0.2f;
+    // Matched loudness: at a musical level (about -18 dBFS RMS noise) the wet comes out
+    // within a few dB of the input at any Time/Modify. Louder input is held under 0 dBFS
+    // by the capsule's output soft clip. Set by ear later.
+    static constexpr float outputLevel = 0.45f;
     static constexpr std::array<float, 8> tapGains { 0.9f, 0.8f, 0.72f, 0.64f, 0.56f, 0.5f, 0.44f, 0.4f };
 
     WetReverb()
