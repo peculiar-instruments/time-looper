@@ -1,6 +1,6 @@
 # Building blocks (storyboard)
 
-Status: **draft for discussion**, not an approved spec change. It maps the plugin's main building blocks so the behaviour checklist (before milestone 2) and the open research in #8 (clock) and #10 (reverb, stereo) have one shared picture to argue over. Nothing here overrides `docs/SPEC.md`. Where this document and the spec disagree, the spec wins until a spec PR changes it.
+Status: **draft for discussion**, not an approved spec change. Updated with `thegdyne`'s answers to the first four decisions (see "Decisions this document asks for"). It maps the plugin's main building blocks so the behaviour checklist (before milestone 2) and the open research in #8 (clock) and #10 (reverb, stereo) have one shared picture to argue over. Nothing here overrides `docs/SPEC.md`. Where this document and the spec disagree, the spec wins until a spec PR changes it.
 
 It follows the design principles proposed in #11: one central clock that every time-based part reads from, time counted in samples from the host position (never wall-clock), central not bulky, build results from a solid base, decide by ear.
 
@@ -33,7 +33,7 @@ And the plumbing:
 8. **GUI (WebView).**
 9. **Host sync and MIDI.**
 
-The three biggest unknowns are: what the Clock control does while synced to the host (#8); whether the looper is always listening and how long its memory is (rule 9 vs a fixed clock-scaled window); and how the Stretch mode should be built.
+The biggest remaining unknown is what the Clock control does while synced to the host (#8). The looper memory model leans towards offering both behaviours with a minimal design, Stretch starts granular, and MIDI note control of the clock is out of scope for now.
 
 ## Block diagram
 
@@ -119,7 +119,7 @@ Solid arrows carry audio or control values. Dotted arrows carry timing only: no 
 **Leaning [D]:** start with A behind an interface that allows B (#8, thegdyne: "keep it light", open to B if listening tests need it).
 
 **Open questions.**
-1. While Sync is on, what does Clock do? Options: snap to musical ratios (x0.5, x2) so loops stay in time; or move freely and let material drift off the grid until retriggered (#8 proposal). **Biggest clock decision.**
+1. While Sync is on, what does Clock do? Options: snap to musical ratios (x0.5, x2) so loops stay in time; or move freely and let material drift off the grid until retriggered (#8 proposal). **Biggest clock decision. Still open:** `thegdyne` wants whichever gives the best musical results, expects the answer to come with listening, and asks for `stevebriggs-tech`'s view.
 2. Precedence: host tempo vs Free vs one channel setting the other's timing (the pedal's internal Sync option, see block 6).
 3. Tempo change on a running delay: crossfade (spec rule 7) or glide? Must be written down either way (#8).
 4. What happens when the host stops: free-run at last BPM (rule 6) is the current answer.
@@ -148,7 +148,7 @@ Solid arrows carry audio or control values. Dotted arrows carry timing only: no 
 One ring buffer type, written once and reused for the delay, slip and loop, keeps this block central. Fractional reads use one shared interpolator (linear to start, cubic or allpass if ears say so; see literature on fractional delay interpolation in the PR).
 
 **Open questions.**
-1. Fixed clock-sample window, host bars, or both? (Changes rule 9 and the M3 row.)
+1. Fixed clock-sample window, host bars, or both? (Changes rule 9 and the M3 row.) **Leaning [D, thegdyne on #12]:** offer both, because a plugin always has a host clock, but keep it minimal: one buffer and one capture path, with the mode only changing how length and start are chosen. Watch for scope creep.
 2. Always-listening capture in v1? The manual makes it the looper's core behaviour; the spec's record/play/overdub/clear model does not mention it.
 3. Is loop audio ever saved with the project? (Rule 13 says no for v1.)
 
@@ -221,10 +221,10 @@ One ring buffer type, written once and reused for the delay, slip and loop, keep
 | Phase vocoder / an MIT-licensed library (Signalsmith Stretch) | Highest quality, maintained | FFT CPU and latency (rule 10); harder to make "slice size" mean anything; a dependency |
 | GPL library (Rubber Band) | Very high quality | Licence check against AGPLv3 needed; heavier |
 
-**Leaning [I]:** granular first, structured so the grain engine is shared with Slip and Env. Only move up the table if listening says so.
+**Leaning [D, thegdyne on #12]:** granular first as the phase 1 delivery, structured so the grain engine is shared with Slip and Env. Only move up the table if listening says so.
 
 **Open questions.**
-1. Always-listening vs explicit record/clear (see block 2). Probably the most consequential looper decision.
+1. Always-listening vs explicit record/clear (see block 2). Leaning: offer both, minimal (block 2).
 2. Overdub: dry only, as the manual says, or follow routing?
 3. Fade, replace and Classic degradation: v1 or later?
 4. Clicks: crossfade at loop boundaries (spec M3) and when grains wrap.
@@ -290,7 +290,7 @@ One ring buffer type, written once and reused for the delay, slip and loop, keep
 
 **Approach [D #8].** Host tempo and position take the place of MIDI clock (Sync on by default). Footswitch actions become automatable parameters (rule 11), reachable from Live's MIDI map and Logic controller assignments. Tap tempo has no job in Sync; maybe in Free.
 
-**Open, and time-sensitive:** if synth mode (or any MIDI note input) might come later, the plugin needs MIDI input. On AU that likely means the "music effect" type instead of a plain effect, which is tied to the fixed identifiers agreed in milestone 1 (#7). Worth deciding before those are fixed.
+**Out of scope for now [D, thegdyne on #12]:** MIDI notes playing the clock (synth mode) is not needed and is treated as scope creep for v1. That means no MIDI input, so the plain effect AU type (`aufx`) proposed in #7 fits. Note for later: adding MIDI input after release would likely mean a different AU type, so it would be a new plugin identity in Logic.
 
 ---
 
@@ -313,10 +313,10 @@ Each step builds on the one before and is testable on its own with the offline r
 
 In rough order of how much they change the design:
 
-1. **Looper memory model:** always-listening with a fixed clock-scaled window (like the pedal), or bar-quantised up to 60 s (current spec), or both. (Blocks 2, 4; spec rule 9, M3.)
-2. **Clock while synced:** musical-ratio snaps or free drift. (Block 1; #8.)
+1. **Looper memory model:** always-listening with a fixed clock-scaled window (like the pedal), or bar-quantised up to 60 s (current spec), or both. (Blocks 2, 4; spec rule 9, M3.) **`thegdyne`: offer both, kept minimal; wary of complexity and scope creep.** Needs `stevebriggs-tech`'s agreement in the behaviour checklist.
+2. **Clock while synced:** musical-ratio snaps or free drift. (Block 1; #8.) **Open.** `thegdyne` wants the most musical result, expects it to come from listening, and asks for `stevebriggs-tech`'s view.
 3. **Clock engine:** light shared-ratio heads first, true variable-rate only if ears demand it. (Block 1; #8. Leaning decided.)
-4. **MIDI input / AU type** before fixed identifiers are locked. (Block 9; #7.)
-5. **Reverb topology** to prototype first. (Block 3b; #10.)
-6. **Stretch approach**: granular first? (Block 4.)
+4. **MIDI input / AU type** before fixed identifiers are locked. (Block 9; #7.) **`thegdyne`: MIDI notes playing the clock is out of scope for now**, so no MIDI input in v1.
+5. **Reverb topology** to prototype first. (Block 3b; #10, prototype in #13 / PR #15.)
+6. **Stretch approach:** **`thegdyne`: granular is fine as the phase 1 delivery.** (Block 4.)
 7. **Which "probably v1" controls make v1.** (Block 7; behaviour checklist.)
