@@ -23,6 +23,14 @@ TEST_CASE ("Plugin instance", "[instance]")
         // Steinberg's VST3 validator fails plugins whose programs have no name
         CHECK (testPlugin.getProgramName (0).isNotEmpty());
     }
+
+    SECTION ("adds no latency")
+    {
+        // docs/BEHAVIOUR.md: real-time processing, zero reported latency in every mode
+        testPlugin.prepareToPlay (48000.0, 64);
+        CHECK (testPlugin.getLatencySamples() == 0);
+        testPlugin.releaseResources();
+    }
 }
 
 

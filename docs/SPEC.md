@@ -121,7 +121,7 @@ Chosen at milestone 1. Changing any of these later breaks saved Live Sets and Lo
 7. **Tempo change on a running delay:** crossfade to the new time (no pitch glide). Slip mode is where pitch artefacts are intentional.
 8. **Feedback is bounded.** Soft-clip inside every feedback path so no setting can exceed 0 dBFS or run away.
 9. **Maximum loop length: 60 s** at up to 96 kHz stereo (about 46 MB RAM per instance).
-10. **Latency.** Target zero. If any mode needs latency (Stretch, Slip), report it with `setLatencySamples` and delay the dry path to match.
+10. **Latency: zero.** The plugin reports 0 samples of latency in every v1 mode: no lookahead, no block buffering, and the dry signal passes with no delay. Choose designs that need none (granular Stretch and Slip read from the past). A test checks `getLatencySamples() == 0`. Any change to this needs both contributors to agree in a spec PR.
 11. **Looper transport is host parameters.** Record, play, overdub and clear are automatable parameters so Live's MIDI map, Logic's controller assignments and automation can reach them.
 12. **Input level control with a meter.** Modular signals arrive hot; the input stage must handle that without clipping the wet or loop paths.
 13. **State:** all parameters plus a schema version field, so parameters can be added later. Loop audio is not saved with the project in v1.

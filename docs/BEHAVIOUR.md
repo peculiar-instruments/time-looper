@@ -10,6 +10,11 @@ v1 matches the reference pedal's behaviour, described from its public user manua
 - **New ideas go on the post-v1 list**, unless both contributors agree in a PR that they are needed to match the pedal.
 - Research (#8, #10, #13) serves v1 only as far as picking the simplest design that matches. Anything beyond that is post-v1.
 
+## Real time
+
+- [ ] **No added latency** (`thegdyne`): the plugin reports 0 samples to the host in every mode, with no lookahead or block buffering, and the dry signal passes with zero delay, like the pedal (rule 10). A test asserts it.
+- [ ] Light enough to run at small buffers (64 samples) without dropouts; realtime rules 3 and 4 apply.
+
 ## Clock
 
 - [ ] One central clock is the only timing source; delay, reverb, slip, looper and ramping all read it (#8, #11).
@@ -37,7 +42,7 @@ v1 matches the reference pedal's behaviour, described from its public user manua
 - [ ] No clicks at loop boundaries or grain wraps (crossfade).
 - [ ] **Env** (pp. 32-33): Length = slice size; Modify = sensitivity; repeats the current slice while sound is detected.
 - [ ] **Tape** (pp. 32-33): Length shortens the loop; Modify = speed and direction, 0.5x / 1x / 2x / 4x forward or reverse (MIDI p. 8). Pitch follows speed.
-- [ ] **Stretch** (pp. 34-35): Length = slice size; Modify = stretch none / 1.5x / 2x / 4x / stalled, forward or reverse, without pitch change. Granular first is fine (#12); latency reported if any (rule 10).
+- [ ] **Stretch** (pp. 34-35): Length = slice size; Modify = stretch none / 1.5x / 2x / 4x / stalled, forward or reverse, without pitch change. Granular first is fine (#12), with no added latency (rule 10).
 
 ## Routing, mix, stereo
 
