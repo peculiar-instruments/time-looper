@@ -83,6 +83,8 @@ How it stays realtime-safe and host-friendly: CCs arrive on the audio thread and
 
 The plugin needs MIDI input for this, which changes the AU type from `aufx` to `aumf` (a "MIDI-controlled effect"; still an audio effect slot in Logic). `aumf` is the standard type for an effect that takes MIDI, and JUCE picks it automatically when MIDI input is on. `thegdyne` decided on `aumf` (2026-12-08); it replaces `aufx` in the #7 identifiers, before they freeze at milestone 1.
 
+**Getting MIDI to it in Logic is not automatic.** Logic often expects a MIDI-controlled effect in an instrument track's instrument slot, with the audio fed in through the side chain menu ([example](https://u-he.com/support/faq/how-to/midi-effects-logic/)), rather than MIDI simply arriving at a normal audio effect insert. So before the AU identity freezes, test in Logic: the plugin as a normal insert on an audio track (audio must work, with or without MIDI), each way of getting MIDI to it, and that mappings persist. In Live, test MIDI routing to the VST3 and automation of mapped controls. Write the working routing for each host into the user notes. Host automation and the host's own controller mapping (rule 11) work in every case, so learn is an extra, not the only route to hardware.
+
 This is the same design as `thegdyne`'s noise-engine MIDI learn (arm, first CC wins, replace, pickup), which has worked well there.
 
 **Every setting must survive save and reload.** A test sets every parameter to a non-default value, learns a MIDI mapping, saves state, loads it into a fresh instance and checks every value and mapping came back. In the earlier project, settings that didn't save were the most common bug, so this catches them before anyone has to.
