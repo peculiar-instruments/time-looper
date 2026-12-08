@@ -148,6 +148,9 @@ TEST_CASE ("Automatable output gain roundtrips in versioned processor state", "[
     auto xml = juce::AudioProcessor::getXmlFromBinary (state.getData(), static_cast<int> (state.getSize()));
     REQUIRE (xml != nullptr);
     CHECK (xml->getIntAttribute ("schemaVersion") == 1);
+    auto* savedGain = xml->getFirstChildElement();
+    REQUIRE (savedGain != nullptr);
+    CHECK (savedGain->getStringAttribute ("id") == "output_gain");
 
     PluginProcessor restored;
     restored.setStateInformation (state.getData(), static_cast<int> (state.getSize()));
@@ -163,6 +166,12 @@ TEST_CASE ("Automatable output gain roundtrips in versioned processor state", "[
     restored.processBlock (audio, midi);
     CHECK (audio.getSample (0, 0) == Approx (0.25f));
     CHECK (audio.getSample (1, 0) == Approx (-0.25f));
+
+    savedGain->setAttribute ("id", "draft_output_gain");
+    juce::AudioProcessor::copyXmlToBinary (*xml, state);
+    restoredParameter.setValueNotifyingHost (restoredParameter.getDefaultValue());
+    restored.setStateInformation (state.getData(), static_cast<int> (state.getSize()));
+    CHECK (restoredParameter.getValue() == Approx (parameter.getValue()));
 
     xml->setAttribute ("schemaVersion", 99);
     juce::AudioProcessor::copyXmlToBinary (*xml, state);

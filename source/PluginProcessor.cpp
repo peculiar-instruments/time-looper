@@ -12,6 +12,8 @@ namespace
 constexpr auto stateType = "TimeLooperState";
 constexpr auto schemaKey = "schemaVersion";
 constexpr int schemaVersion = 1;
+// The development ID of the output gain before #7 fixed it as output_gain; old states are migrated.
+constexpr auto draftOutputGainId = "draft_output_gain";
 
 struct ParameterBounds
 {
@@ -40,10 +42,15 @@ constexpr auto parameterBounds = [] {
     return bounds;
 }();
 
-bool isValidState (const juce::XmlElement& xml)
+bool isValidState (juce::XmlElement& xml)
 {
     if (!xml.hasTagName (stateType) || xml.getStringAttribute (schemaKey) != juce::String (schemaVersion))
         return false;
+
+    // Migrate the development ID of the output gain.
+    if (auto* draft = xml.getChildByAttribute ("id", draftOutputGainId);
+        draft != nullptr && xml.getChildByAttribute ("id", params::outputGain.id) == nullptr)
+        draft->setAttribute ("id", params::outputGain.id);
 
     // Every known parameter may appear at most once, with a finite in-range value.
     // Unknown IDs (from a newer or older build) are skipped, not fatal.
