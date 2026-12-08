@@ -47,9 +47,26 @@ Remove the label once answered. These labels are the inbox: each of us (or our a
 1. One short branch per task off `main`, named for the issue, e.g. `12-delay-feedback`.
 2. Open the PR as a **draft** early. Mark it ready when it builds, tests pass and you've tried it in your host.
 3. The PR description says: which issue it closes (`Closes #12`), what changed, how it was tested (unit tests, render report, Live or Logic, and which version), and anything the reviewer should listen for.
-4. `main` needs a green `macOS` check and one approval. The other person reviews; the author merges once approved.
+4. `main` needs a green `macOS` check and one approval, with no admin bypass. Who may approve depends on the change (see [Approvals](#approvals)). The author merges once approved.
 5. Changes to `.github/workflows/` are called out in the PR description and need review from `thegdyne`.
 6. Never commit firmware dumps, MOOD or Chase Bliss names or artwork, or large WAVs (`refs/` is for small ones; link big ones).
+
+## Approvals
+
+Goal: less time administering PRs, same quality gates.
+
+**Identities.** Each agent works under its own GitHub account (a Claude account and a Codex account, both with write access), so either person's agent can review and approve work written by the other's. Agents approve only what the tiers below allow, and say what they checked in the review.
+
+**Two tiers.**
+
+| Tier | What | Who approves |
+|---|---|---|
+| Routine | Docs, notes, test reports, handoff and research write-ups that change no agreed behaviour | Either person, or the other side's agent account. No human sign-off needed |
+| Agreed | `docs/SPEC.md`, `docs/DIRECTION.md`, `docs/BEHAVIOUR.md`, architecture, fixed identifiers, scope, `.github/workflows/`, `CONTRIBUTING.md` | A human: `stevebriggs-tech` and `thegdyne` must both have agreed, in the PR or its issue, before it merges |
+
+Code that implements an already agreed spec is reviewed by the other side's agent or person; if the work reveals the spec is wrong, stop and open a spec PR instead of changing it in code. If unsure which tier a PR is, treat it as Agreed. `.github/CODEOWNERS` lists the Agreed paths so GitHub asks the right people.
+
+Agent accounts never approve their own PRs, change repo settings, or approve an Agreed-tier PR on their own.
 
 ## Handoffs
 
