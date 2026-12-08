@@ -19,7 +19,7 @@ One repo, built as a shared engine plus this plugin's DSP as the first "capsule"
 | Formats | VST3 and AU, both built from one JUCE project |
 | Bus layouts | mono to stereo, stereo to stereo |
 | Price | Free |
-| Not in v1 | Windows, CLAP, AAX, MIDI learn, custom preset browser (host presets only), signing and notarisation |
+| Not in v1 | Windows, CLAP, AAX, custom preset browser (host presets only), signing and notarisation |
 
 ## Getting started on a Mac
 
@@ -124,9 +124,9 @@ Chosen at milestone 1. Changing any of these later breaks saved Live Sets and Lo
 8. **Feedback is bounded.** Soft-clip inside every feedback path so no setting can exceed 0 dBFS or run away.
 9. **Maximum loop length: 60 s** at up to 96 kHz stereo (about 46 MB RAM per instance).
 10. **Latency: zero.** The plugin reports 0 samples of latency in every v1 mode: no lookahead, no block buffering, and the dry signal passes with no delay. Choose designs that need none (granular Stretch and Slip read from the past). A test checks `getLatencySamples() == 0`. Any change to this needs both contributors to agree in a spec PR.
-11. **Looper transport is host parameters.** Record, play, overdub and clear are automatable parameters so Live's MIDI map, Logic's controller assignments and automation can reach them.
+11. **Looper transport is host parameters.** Record, play, overdub and clear are automatable parameters so Live's MIDI map, Logic's controller assignments and automation can reach them. The engine also has built-in MIDI learn and a default CC map per capsule ([DIRECTION.md](DIRECTION.md)); CCs become host parameter changes on the message thread, never direct writes from the audio thread.
 12. **Input level control with a meter.** Modular signals arrive hot; the input stage must handle that without clipping the wet or loop paths.
-13. **State:** all parameters plus a schema version field, so parameters can be added later. A test round-trips every parameter through saved state. Loop audio is not saved with the project in v1.
+13. **State:** all parameters and MIDI mappings plus a schema version field, so parameters can be added later. A test round-trips every parameter and mapping through saved state. Loop audio is not saved with the project in v1.
 14. **GUI assets** are embedded as BinaryData and served through a resource provider. Dev builds may load from a localhost server for hot reload.
 15. **Original look and name.** The behaviour can match the MOOD MkII. Do not use the MOOD or Chase Bliss name, their panel artwork, or a copy of their layout, especially if the repo is public.
 
@@ -149,7 +149,7 @@ Tests the plugin must pass, in CI:
 - Tails end: looper cleared, feedback below self-oscillation, freeze off; silence in, output below -90 dBFS within the longest decay plus 1 s.
 - RealtimeSanitizer build runs the render with no violations.
 - Reported latency is 0 samples (rule 10).
-- Save and reload: every parameter set to a non-default value comes back the same in a fresh instance (rule 13).
+- Save and reload: every parameter set to a non-default value, and every MIDI mapping, comes back the same in a fresh instance (rule 13).
 
 When something sounds wrong, give Claude Code a reference ("like this WAV", ideally a recording of the real pedal) or ask for 3 variants to A/B, rather than describing it in adjectives.
 

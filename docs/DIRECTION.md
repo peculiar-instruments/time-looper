@@ -7,6 +7,7 @@
 - **A plugin that behaves like the reference pedal.** Match it first; our own ideas come after v1. A v1 item passes when it does what the pedal's manual describes, judged by ear. It does not need to beat the pedal.
 - **It runs on its own free-running clock**, like a standalone pedal. No host tempo sync in v1. This also suits drone patches where there is no clock at all.
 - **Zero added latency.** The plugin reports 0 samples in every mode, the dry signal is never delayed, and it is light enough for small buffers (64 samples). A test checks the latency.
+- **Playable from a hardware MIDI controller**, through built-in MIDI learn and a default CC map, so it isn't a nightmare to play with a mouse.
 - **macOS VST3 and AU**, as in [SPEC.md](SPEC.md).
 
 ## How it is built
@@ -70,7 +71,21 @@ In v1 the split is just a clean folder boundary, `source/engine/` and `source/ca
 
 Start with the lightest design for each block (for example granular Stretch first) and add weight only when listening shows it is needed.
 
-**Every setting must survive save and reload.** A test sets every parameter to a non-default value, saves state, loads it into a fresh instance and checks every value came back. In the earlier project, settings that didn't save were the most common bug, so this catches them before anyone has to.
+### MIDI control (an engine feature)
+
+MIDI control lives in the engine, so every capsule gets it for free. Three parts:
+
+- **MIDI learn.** Right-click any control (or switch on learn mode), move a knob on your controller, done. One control is armed at a time; the first CC that arrives wins; Escape or a second right-click cancels; learning again replaces the old mapping; "unlearn" and "clear all" remove mappings. One CC may drive several controls. Mappings are saved with the project.
+- **A default CC map per capsule.** This capsule's map follows the pedal's published CC numbers (MIDI manual pp. 3-8), so a controller set up for the pedal works straight away. Learned mappings override it.
+- **Pickup (soft takeover).** After loading a project or preset, a mapped control ignores the hardware knob until the knob passes the control's current value, so nothing jumps.
+
+How it stays realtime-safe and host-friendly: CCs arrive on the audio thread and are looked up in a fixed 16 x 128 table (no allocation, no locks). The latest value per CC goes into a lock-free queue, and the message thread applies it as a normal host parameter change (with begin and end of a gesture), so host automation, undo and the GUI all see the same values. Learn works the same way: the audio thread only reports "CC n arrived", the message thread makes the mapping.
+
+The plugin needs MIDI input for this, which changes the AU type from `aufx` to `aumf` (a "MIDI-controlled effect"; still an audio effect slot in Logic). That has to be settled before the identifiers in #7 are frozen at milestone 1.
+
+This is the same design as `thegdyne`'s noise-engine MIDI learn (arm, first CC wins, replace, pickup), which has worked well there.
+
+**Every setting must survive save and reload.** A test sets every parameter to a non-default value, learns a MIDI mapping, saves state, loads it into a fresh instance and checks every value and mapping came back. In the earlier project, settings that didn't save were the most common bug, so this catches them before anyone has to.
 
 ## Why we are confident we can hit the sound
 
