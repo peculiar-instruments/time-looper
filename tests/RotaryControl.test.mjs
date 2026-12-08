@@ -7,11 +7,13 @@ async function importSource(path) {
   return import(`data:text/javascript;base64,${source.toString("base64")}`);
 }
 
-function element() {
+function element(tagName) {
   return {
+    tagName,
     children: [],
     events: new Map(),
     attributes: new Map(),
+    capturedPointers: [],
     style: { setProperty() {} },
     hidden: false,
     append(...children) { this.children.push(...children); },
@@ -20,7 +22,7 @@ function element() {
     removeAttribute(name) { this.attributes.delete(name); },
     focus() {},
     select() {},
-    setPointerCapture() {},
+    setPointerCapture(id) { this.capturedPointers.push(id); },
     trigger(type, properties = {}) {
       this.events.get(type)({ preventDefault() {}, ...properties });
     },
@@ -51,6 +53,10 @@ test("rotary control sends balanced gestures and follows host automation", async
     const { createRotaryControl } = await importSource("../source/ui/rotary.js");
     const control = createRotaryControl("runtime_gain", getSliderState("runtime_gain"), 0.75);
     const [dial, label, value, entry] = control.children;
+    assert.equal(dial.tagName, "div");
+    assert.equal(dial.attributes.get("role"), "slider");
+    assert.deepEqual(control.children.filter(child => child.tagName === "input"), [entry]);
+    assert.equal(entry.type, "text");
     const receive = incoming.get("__juce__sliderruntime_gain");
     const updateFromHost = scaled => receive({ eventType: "valueChanged", value: scaled });
     assert.equal(sent.shift().eventType, "requestInitialUpdate");
@@ -122,6 +128,7 @@ test("rotary control sends balanced gestures and follows host automation", async
     // Dragging down past the bottom clamps at the minimum, far outside the knob.
     updateFromHost(-40);
     dial.trigger("pointerdown", { button: 0, pointerId: 4, clientY: 50 });
+    assert.deepEqual(dial.capturedPointers, [2, 3, 4]);
     dial.trigger("pointermove", { pointerId: 4, clientY: 5000 });
     dial.trigger("pointerup", { pointerId: 4 });
     assertGesture(-80);

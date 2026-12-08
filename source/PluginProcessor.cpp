@@ -9,15 +9,19 @@ namespace
 constexpr auto stateType = "TimeLooperState";
 constexpr auto schemaKey = "schemaVersion";
 constexpr int schemaVersion = 1;
+constexpr auto draftOutputGainId = "draft_output_gain";
 
-bool isValidState (const juce::XmlElement& xml)
+bool validateAndMigrateState (juce::XmlElement& xml)
 {
     if (!xml.hasTagName (stateType) || xml.getStringAttribute (schemaKey) != juce::String (schemaVersion))
         return false;
 
-    const auto* gain = xml.getFirstChildElement();
-    if (gain == nullptr || gain->getNextElement() != nullptr || !gain->hasTagName ("PARAM")
-        || gain->getStringAttribute ("id") != params::outputGain.id)
+    auto* gain = xml.getFirstChildElement();
+    if (gain == nullptr || gain->getNextElement() != nullptr || !gain->hasTagName ("PARAM"))
+        return false;
+
+    const auto id = gain->getStringAttribute ("id");
+    if (id != params::outputGain.id && id != draftOutputGainId)
         return false;
 
     // Reject the entire snapshot on bad input so the current parameter remains intact.
@@ -25,8 +29,13 @@ bool isValidState (const juce::XmlElement& xml)
     std::istringstream value (gain->getStringAttribute ("value").toStdString());
     value.imbue (std::locale::classic());
     float gainDb = 0.0f;
-    return (value >> std::noskipws >> gainDb) && value.eof()
-        && gainDb >= params::outputGain.minimum && gainDb <= params::outputGain.maximum;
+    if (!(value >> std::noskipws >> gainDb) || !value.eof()
+        || gainDb < params::outputGain.minimum || gainDb > params::outputGain.maximum)
+        return false;
+
+    if (id == draftOutputGainId)
+        gain->setAttribute ("id", params::outputGain.id);
+    return true;
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout makeParameterLayout()
@@ -178,7 +187,7 @@ void PluginProcessor::setStateInformation (const void* data, int sizeInBytes)
         return;
 
     if (auto xml = getXmlFromBinary (data, sizeInBytes);
-        xml != nullptr && isValidState (*xml))
+        xml != nullptr && validateAndMigrateState (*xml))
         parameters.replaceState (juce::ValueTree::fromXml (*xml));
 }
 
