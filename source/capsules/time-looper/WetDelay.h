@@ -23,6 +23,10 @@ public:
         fade = 0;
     }
 
+    // Clear the old tail a chunk per tick while this mode is not playing.
+    void startClear() noexcept { clearing.start(); }
+    bool clearStep() noexcept { return clearing.step (left, right); }
+
     void set (float time, float modify, bool freezeOn) noexcept
     {
         const auto shaped = time * time;
@@ -63,6 +67,7 @@ public:
 
 private:
     TickLine left, right;
+    ChunkedClear clearing;
     int current = maximumTicks / 4;
     int target = maximumTicks / 4;
     int next = maximumTicks / 4;

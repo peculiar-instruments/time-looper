@@ -1,6 +1,7 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include "params/Params.h"
+#include "capsules/time-looper/Parameters.h"
 #include <algorithm>
 #include <limits>
 #include <locale>
@@ -19,14 +20,22 @@ struct ParameterBounds
     float maximum;
 };
 
+namespace capsuleParams = timelooper::param;
+
+// Engine parameters first, then the capsule's own table.
+constexpr std::array engineFloats { &params::outputGain };
+
 constexpr auto parameterBounds = [] {
-    std::array<ParameterBounds, params::floats.size() + params::stepped.size() + params::bools.size()> bounds {};
+    std::array<ParameterBounds, engineFloats.size() + capsuleParams::floats.size()
+                                    + capsuleParams::stepped.size() + capsuleParams::bools.size()> bounds {};
     std::size_t i = 0;
-    for (const auto* p : params::floats)
+    for (const auto* p : engineFloats)
         bounds[i++] = { p->id, p->minimum, p->maximum };
-    for (const auto* p : params::stepped)
+    for (const auto* p : capsuleParams::floats)
+        bounds[i++] = { p->id, p->minimum, p->maximum };
+    for (const auto* p : capsuleParams::stepped)
         bounds[i++] = { p->id, 0.0f, static_cast<float> (p->count - 1) };
-    for (const auto* p : params::bools)
+    for (const auto* p : capsuleParams::bools)
         bounds[i++] = { p->id, 0.0f, 1.0f };
     return bounds;
 }();
@@ -36,7 +45,8 @@ bool isValidState (const juce::XmlElement& xml)
     if (!xml.hasTagName (stateType) || xml.getStringAttribute (schemaKey) != juce::String (schemaVersion))
         return false;
 
-    // Every child must be a known parameter, at most once, with a finite in-range value.
+    // Every known parameter may appear at most once, with a finite in-range value.
+    // Unknown IDs (from a newer or older build) are skipped, not fatal.
     // Parameters missing from older states keep their current values.
     // Reject the entire snapshot on bad input so the current parameters remain intact.
     std::array<bool, parameterBounds.size()> seen {};
@@ -50,7 +60,7 @@ bool isValidState (const juce::XmlElement& xml)
         const auto* match = std::find_if (parameterBounds.begin(), parameterBounds.end(),
                                           [&] (const auto& bounds) { return id == bounds.id; });
         if (match == parameterBounds.end())
-            return false;
+            continue;
 
         auto& wasSeen = seen[static_cast<std::size_t> (match - parameterBounds.begin())];
         if (wasSeen)
@@ -71,7 +81,13 @@ bool isValidState (const juce::XmlElement& xml)
 juce::AudioProcessorValueTreeState::ParameterLayout makeParameterLayout()
 {
     juce::AudioProcessorValueTreeState::ParameterLayout layout;
-    for (const auto* p : params::floats)
+    for (const auto* p : engineFloats)
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { p->id, p->versionHint }, p->name,
+            juce::NormalisableRange<float> { p->minimum, p->maximum, 0.0f, p->skew },
+            p->defaultValue, juce::AudioParameterFloatAttributes {}.withLabel (p->unit)));
+
+    for (const auto* p : capsuleParams::floats)
         layout.add (std::make_unique<juce::AudioParameterFloat> (
             juce::ParameterID { p->id, p->versionHint }, p->name,
             juce::NormalisableRange<float> { p->minimum, p->maximum, 0.0f, p->skew },
@@ -79,7 +95,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout makeParameterLayout()
 
     // Stepped knobs are floats with whole-number steps, so the WebView knob drives them;
     // their text is the step name.
-    for (const auto* p : params::stepped)
+    for (const auto* p : capsuleParams::stepped)
     {
         const auto* stepped = p;
         layout.add (std::make_unique<juce::AudioParameterFloat> (
@@ -99,7 +115,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout makeParameterLayout()
                 })));
     }
 
-    for (const auto* p : params::bools)
+    for (const auto* p : capsuleParams::bools)
         layout.add (std::make_unique<juce::AudioParameterBool> (
             juce::ParameterID { p->id, p->versionHint }, p->name, p->defaultValue));
     return layout;
@@ -117,19 +133,26 @@ PluginProcessor::PluginProcessor()
     : AudioProcessor (BusesProperties()
                           .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
-      parameters (*this, nullptr, stateType, makeParameterLayout()),
-      outputGainDb (raw (parameters, params::outputGain.id)),
-      mixPercent (raw (parameters, params::mix.id)),
-      clockStep (raw (parameters, params::clock.id)),
-      wetModeIndex (raw (parameters, params::wetMode.id)),
-      wetTimePercent (raw (parameters, params::wetTime.id)),
-      wetModifyPercent (raw (parameters, params::wetModify.id)),
-      wetFreezeFlag (raw (parameters, params::wetFreeze.id)),
-      routingIndex (raw (parameters, params::routing.id)),
-      loopOnFlag (raw (parameters, params::loopOn.id)),
-      loopLengthPercent (raw (parameters, params::loopLength.id)),
-      loopSpeedIndex (raw (parameters, params::loopSpeed.id))
+      parameters (*this, nullptr, stateType, makeParameterLayout())
 {
+    const auto add = [this] (const auto* p) { values.emplace_back (p, &raw (parameters, p->id)); };
+    for (const auto* p : engineFloats)
+        add (p);
+    for (const auto* p : capsuleParams::floats)
+        add (p);
+    for (const auto* p : capsuleParams::stepped)
+        add (p);
+    for (const auto* p : capsuleParams::bools)
+        add (p);
+}
+
+float PluginProcessor::value (const void* parameter) const noexcept
+{
+    for (const auto& [key, atomic] : values)
+        if (key == parameter)
+            return atomic->load (std::memory_order_relaxed);
+    jassertfalse;
+    return 0.0f;
 }
 
 PluginProcessor::~PluginProcessor() = default;
@@ -201,50 +224,16 @@ void PluginProcessor::changeProgramName (int index, const juce::String& newName)
 }
 
 //==============================================================================
-namespace
-{
-float load (const std::atomic<float>& value) noexcept
-{
-    return value.load (std::memory_order_relaxed);
-}
-
-int loadIndex (const std::atomic<float>& value) noexcept
-{
-    return static_cast<int> (std::lround (load (value)));
-}
-}
-
-timelooper::Settings PluginProcessor::readSettings() const noexcept
-{
-    timelooper::Settings settings;
-    settings.wetMode = loadIndex (wetModeIndex) == 1 ? timelooper::WetMode::delay : timelooper::WetMode::reverb;
-    settings.wetTime = load (wetTimePercent) / 100.0f;
-    settings.wetModify = load (wetModifyPercent) / 100.0f;
-    settings.wetFreeze = load (wetFreezeFlag) > 0.5f;
-    const auto route = loadIndex (routingIndex);
-    settings.routing = route == 1 ? timelooper::Routing::loop : route == 2 ? timelooper::Routing::both : timelooper::Routing::input;
-    settings.loopOn = load (loopOnFlag) > 0.5f;
-    settings.loopLength = load (loopLengthPercent) / 100.0f;
-    settings.loopSpeed = loadIndex (loopSpeedIndex);
-    return settings;
-}
-
-float PluginProcessor::mixTarget() const noexcept
-{
-    return juce::jlimit (0.0f, 1.0f, load (mixPercent) / 100.0f);
-}
-
 void PluginProcessor::prepareToPlay (double sampleRate, int)
 {
     // Nothing is allocated here: every buffer is sized in ticks and was allocated in the
     // constructor, independent of the host rate.
-    clock.prepare (sampleRate);
-    capsule.set (readSettings());
+    const auto get = getter();
+    tickDomain.prepare (sampleRate, timelooper::Capsule::mix (get));
+    tickDomain.setTickRate (timelooper::Capsule::tickRate (get));
+    capsule.set (timelooper::Capsule::read (get));
     capsule.reset();
-    heldLeft = heldRight = 0.0f;
-    mixNow = mixTarget();
-    mixStep = static_cast<float> (1.0 / (0.020 * sampleRate));
-    outputGain.prepare (sampleRate, load (outputGainDb));
+    outputGain.prepare (sampleRate, value (&params::outputGain));
 }
 
 void PluginProcessor::releaseResources() {}
@@ -264,44 +253,16 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
 #endif
 {
     juce::ScopedNoDenormals noDenormals;
-    capsule.set (readSettings());
-    clock.setTickRate (timelooper::clockStepHz (loadIndex (clockStep)));
-    const auto target = mixTarget();
+    const auto get = getter();
+    capsule.set (timelooper::Capsule::read (get));
+    tickDomain.setTickRate (timelooper::Capsule::tickRate (get));
 
     const auto samples = buffer.getNumSamples();
-    const auto* inLeft = buffer.getReadPointer (0);
-    const auto* inRight = buffer.getReadPointer (getTotalNumInputChannels() - 1);
     auto* outLeft = buffer.getWritePointer (0);
     auto* outRight = buffer.getWritePointer (1);
-
-    auto mixAngle = mixNow * juce::MathConstants<float>::halfPi;
-    auto dryGain = std::cos (mixAngle);
-    auto wetGain = std::sin (mixAngle);
-
-    for (int i = 0; i < samples; ++i)
-    {
-        const auto left = inLeft[i];
-        const auto right = inRight[i];
-
-        // Sample-and-hold in and out of the tick domain, no filters: the input is held
-        // for every tick that falls in this sample, and the output holds the last tick.
-        for (auto due = clock.advance(); due > 0; --due)
-            capsule.tick (left, right, heldLeft, heldRight);
-
-        if (mixNow < target || mixNow > target)
-        {
-            mixNow = mixNow < target ? std::min (target, mixNow + mixStep) : std::max (target, mixNow - mixStep);
-            mixAngle = mixNow * juce::MathConstants<float>::halfPi;
-            dryGain = std::cos (mixAngle);
-            wetGain = std::sin (mixAngle);
-        }
-
-        // The dry signal never enters the tick domain: zero latency.
-        outLeft[i] = dryGain * left + wetGain * heldLeft;
-        outRight[i] = dryGain * right + wetGain * heldRight;
-    }
-
-    outputGain.process (outLeft, outRight, outLeft, outRight, samples, load (outputGainDb));
+    tickDomain.process (capsule, buffer.getReadPointer (0), buffer.getReadPointer (getTotalNumInputChannels() - 1),
+                        outLeft, outRight, samples, timelooper::Capsule::mix (get));
+    outputGain.process (outLeft, outRight, outLeft, outRight, samples, value (&params::outputGain));
 }
 
 void PluginProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
@@ -337,7 +298,18 @@ void PluginProcessor::setStateInformation (const void* data, int sizeInBytes)
 
     if (auto xml = getXmlFromBinary (data, sizeInBytes);
         xml != nullptr && isValidState (*xml))
+    {
+        // Drop parameters this build doesn't know, so they aren't saved again.
+        for (auto* child = xml->getFirstChildElement(); child != nullptr;)
+        {
+            auto* next = child->getNextElement();
+            const auto id = child->getStringAttribute ("id");
+            if (std::none_of (parameterBounds.begin(), parameterBounds.end(), [&] (const auto& b) { return id == b.id; }))
+                xml->removeChildElement (child, true);
+            child = next;
+        }
         parameters.replaceState (juce::ValueTree::fromXml (*xml));
+    }
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()

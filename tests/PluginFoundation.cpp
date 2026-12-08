@@ -1,5 +1,6 @@
 #include "dsp/OutputGain.h"
 #include "params/Params.h"
+#include "capsules/time-looper/Parameters.h"
 #include <PluginProcessor.h>
 #include <bit>
 #include <catch2/catch_approx.hpp>
@@ -59,7 +60,7 @@ juce::RangedAudioParameter& getOutputGainParameter (PluginProcessor& processor)
 // Mix fully dry: the effect contributes nothing, so these tests see the dry path only.
 void setDryOnly (PluginProcessor& processor)
 {
-    auto& mix = getParameter (processor, params::mix.id);
+    auto& mix = getParameter (processor, timelooper::param::mix.id);
     mix.setValueNotifyingHost (mix.convertTo0to1 (0.0f));
 }
 }

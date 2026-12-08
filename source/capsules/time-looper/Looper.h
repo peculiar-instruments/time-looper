@@ -9,10 +9,14 @@ namespace timelooper
 {
 // Always-recording loop buffer with Tape playback.
 //
-// While the loop is off it records every tick into a fixed 64,000-tick buffer
-// (about 1 s at the top Clock step, 32 s at the lowest). Turning the loop on plays
-// what just happened: the last Length ticks before the moment it was engaged.
-// Recording pauses while it plays (no overdub yet) and resumes after it fades out.
+// While the loop is not playing it records every tick into a fixed 64,000-tick
+// buffer (about 1 s at the top Clock step, 32 s at the lowest). Turning the loop on
+// plays what just happened: the last Length ticks before that moment. Recording
+// pauses while it plays (no overdub yet) and resumes after it fades out.
+//
+// If Loop is on but there is not yet a full Length of audio (just after loading a
+// project saved with Loop on, or engaging right after start), it keeps recording
+// until there is, then starts looping. So Loop on is never silent.
 class Looper
 {
 public:
@@ -35,7 +39,7 @@ public:
         std::fill (left.begin(), left.end(), 0.0f);
         std::fill (right.begin(), right.end(), 0.0f);
         writeIndex = recorded = 0;
-        playing = engaged = false;
+        playing = false;
         gain = 0.0f;
         position = 0.0;
     }
@@ -43,14 +47,6 @@ public:
     // lengthAmount 0..1, speedIndex into speeds.
     void set (bool on, float lengthAmount, int speedIndex) noexcept
     {
-        if (on && !engaged && !playing)
-        {
-            // Snapshot "what just happened".
-            endIndex = writeIndex;
-            available = std::max (recorded, 1);
-            position = 0.0;
-            playing = true;
-        }
         engaged = on;
         speed = speeds[static_cast<std::size_t> (std::clamp (speedIndex, 0, static_cast<int> (speeds.size()) - 1))];
         const auto shaped = lengthAmount * lengthAmount;
@@ -58,10 +54,21 @@ public:
                              minimumTicks, bufferTicks);
     }
 
+    // True while Loop is on but still gathering a full Length before it plays.
+    bool isWaiting() const noexcept { return engaged && !playing; }
     bool isPlaying() const noexcept { return playing; }
 
     void tick (float inLeft, float inRight, float& outLeft, float& outRight) noexcept
     {
+        if (!playing && engaged && recorded >= length)
+        {
+            // Snapshot "what just happened".
+            endIndex = writeIndex;
+            available = recorded;
+            position = 0.0;
+            playing = true;
+        }
+
         if (!playing)
         {
             left[static_cast<std::size_t> (writeIndex)] = inLeft;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Looper.h"
+#include "Parameters.h"
 #include "WetDelay.h"
 #include "WetReverb.h"
 #include <array>
@@ -40,8 +41,41 @@ struct Settings
 class Capsule
 {
 public:
-    static constexpr float modeFadeStep = 1.0f / 256.0f;
+    static constexpr float fadeStep = 1.0f / 256.0f;     // mode and routing crossfades
+    static constexpr float smoothing = 1.0f / 512.0f;    // Time and Modify glide per tick
 
+    // Reads this capsule's settings through `get`, which maps a parameter from
+    // Parameters.h to its current value. Keeps the parameter table with the capsule.
+    template <typename Get>
+    static Settings read (Get&& get) noexcept
+    {
+        const auto index = [&] (const auto& p) { return static_cast<int> (std::lround (get (p))); };
+        Settings settings;
+        settings.wetMode = index (param::wetMode) == 1 ? WetMode::delay : WetMode::reverb;
+        settings.wetTime = get (param::wetTime) / 100.0f;
+        settings.wetModify = get (param::wetModify) / 100.0f;
+        settings.wetFreeze = get (param::wetFreeze) > 0.5f;
+        const auto route = index (param::routing);
+        settings.routing = route == 1 ? Routing::loop : route == 2 ? Routing::both : Routing::input;
+        settings.loopOn = get (param::loopOn) > 0.5f;
+        settings.loopLength = get (param::loopLength) / 100.0f;
+        settings.loopSpeed = index (param::loopSpeed);
+        return settings;
+    }
+
+    template <typename Get>
+    static double tickRate (Get&& get) noexcept
+    {
+        return clockStepHz (static_cast<int> (std::lround (get (param::clock))));
+    }
+
+    template <typename Get>
+    static float mix (Get&& get) noexcept
+    {
+        return std::clamp (get (param::mix) / 100.0f, 0.0f, 1.0f);
+    }
+
+    // Call after set(): starts from the current settings with no glides.
     void reset() noexcept
     {
         looper.reset();
@@ -49,48 +83,68 @@ public:
         reverb.reset();
         active = requested;
         modeGain = 1.0f;
+        time = settings.wetTime;
+        modify = settings.wetModify;
+        inputSend = target (settings.routing, true);
+        loopSend = target (settings.routing, false);
+        pushWet();
     }
 
-    void set (const Settings& settings) noexcept
+    void set (const Settings& newSettings) noexcept
     {
+        settings = newSettings;
         requested = settings.wetMode;
-        routing = settings.routing;
         looper.set (settings.loopOn, settings.loopLength, settings.loopSpeed);
-        delay.set (settings.wetTime, settings.wetModify, settings.wetFreeze);
-        reverb.set (settings.wetTime, settings.wetModify, settings.wetFreeze);
     }
+
+    bool isLoopWaiting() const noexcept { return looper.isWaiting(); }
 
     void tick (float inLeft, float inRight, float& outLeft, float& outRight) noexcept
     {
+        // Time and Modify glide per tick instead of stepping once per host block.
+        time += smoothing * (settings.wetTime - time);
+        modify += smoothing * (settings.wetModify - modify);
+        pushWet();
+
         float loopLeft = 0.0f, loopRight = 0.0f;
         looper.tick (inLeft, inRight, loopLeft, loopRight);
 
-        float wetInLeft = inLeft, wetInRight = inRight;
-        if (routing == Routing::loop)
-        {
-            wetInLeft = loopLeft;
-            wetInRight = loopRight;
-        }
-        else if (routing == Routing::both)
-        {
-            wetInLeft += loopLeft;
-            wetInRight += loopRight;
-        }
+        // Routing crossfades its sends so switching never clicks into the effect.
+        inputSend = approach (inputSend, target (settings.routing, true));
+        loopSend = approach (loopSend, target (settings.routing, false));
+        const auto wetInLeft = inputSend * inLeft + loopSend * loopLeft;
+        const auto wetInRight = inputSend * inRight + loopSend * loopRight;
 
         // Switching Reverb/Delay fades the wet out, swaps, and fades back in.
+        // The mode that stops is then cleared a chunk per tick, so its old tail
+        // never comes back when you switch to it again.
         if (requested != active)
         {
-            modeGain -= modeFadeStep;
+            modeGain -= fadeStep;
             if (modeGain <= 0.0f)
             {
                 modeGain = 0.0f;
+                if (active == WetMode::delay)
+                    delay.startClear();
+                else
+                    reverb.startClear();
                 active = requested;
+                // Rare: switched back before the clear finished. Finish it now.
+                if (active == WetMode::delay)
+                    while (!delay.clearStep()) {}
+                else
+                    while (!reverb.clearStep()) {}
             }
         }
         else if (modeGain < 1.0f)
         {
-            modeGain = std::min (1.0f, modeGain + modeFadeStep);
+            modeGain = std::min (1.0f, modeGain + fadeStep);
         }
+
+        if (active == WetMode::delay)
+            reverb.clearStep();
+        else
+            delay.clearStep();
 
         float wetLeft = 0.0f, wetRight = 0.0f;
         if (active == WetMode::delay)
@@ -103,12 +157,34 @@ public:
     }
 
 private:
+    static float target (Routing routing, bool input) noexcept
+    {
+        if (input)
+            return routing == Routing::loop ? 0.0f : 1.0f;
+        return routing == Routing::input ? 0.0f : 1.0f;
+    }
+
+    static float approach (float value, float goal) noexcept
+    {
+        return value < goal ? std::min (goal, value + fadeStep) : std::max (goal, value - fadeStep);
+    }
+
+    void pushWet() noexcept
+    {
+        delay.set (time, modify, settings.wetFreeze);
+        reverb.set (time, modify, settings.wetFreeze);
+    }
+
+    Settings settings;
     Looper looper;
     WetDelay delay;
     WetReverb reverb;
     WetMode requested = WetMode::reverb;
     WetMode active = WetMode::reverb;
-    Routing routing = Routing::input;
     float modeGain = 1.0f;
+    float time = 0.5f;
+    float modify = 0.5f;
+    float inputSend = 1.0f;
+    float loopSend = 0.0f;
 };
 }

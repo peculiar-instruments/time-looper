@@ -2,7 +2,7 @@
 
 #include "capsules/time-looper/TimeLooperCapsule.h"
 #include "dsp/OutputGain.h"
-#include "engine/TickClock.h"
+#include "engine/TickDomain.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 
 class PluginProcessor : public juce::AudioProcessor
@@ -39,29 +39,20 @@ public:
     void setStateInformation (const void* data, int sizeInBytes) override;
 
 private:
-    timelooper::Settings readSettings() const noexcept;
-    float mixTarget() const noexcept;
+    // Current value of a capsule or engine parameter, read lock-free on any thread.
+    float value (const void* parameter) const noexcept;
+    auto getter() const noexcept
+    {
+        return [this] (const auto& parameter) { return value (&parameter); };
+    }
 
     juce::AudioProcessorValueTreeState parameters;
-    const std::atomic<float>& outputGainDb;
-    const std::atomic<float>& mixPercent;
-    const std::atomic<float>& clockStep;
-    const std::atomic<float>& wetModeIndex;
-    const std::atomic<float>& wetTimePercent;
-    const std::atomic<float>& wetModifyPercent;
-    const std::atomic<float>& wetFreezeFlag;
-    const std::atomic<float>& routingIndex;
-    const std::atomic<float>& loopOnFlag;
-    const std::atomic<float>& loopLengthPercent;
-    const std::atomic<float>& loopSpeedIndex;
+    // (parameter table entry, its atomic value), built once in the constructor.
+    std::vector<std::pair<const void*, const std::atomic<float>*>> values;
 
-    engine::TickClock clock;
+    engine::TickDomain tickDomain;
     timelooper::Capsule capsule;
     dsp::OutputGain outputGain;
-    float mixNow = 0.0f;
-    float mixStep = 0.0f;
-    float heldLeft = 0.0f;
-    float heldRight = 0.0f;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PluginProcessor)
 };

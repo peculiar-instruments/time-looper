@@ -177,6 +177,12 @@ include(PamplejuceIPP)
 # Everything related to the tests target
 pamplejuce_add_tests()
 
+# The WebView knob's JavaScript test runs under ctest when Node is available (it is on CI).
+find_program(NODE_EXECUTABLE node)
+if (NODE_EXECUTABLE)
+    add_test(NAME RotaryControlJS COMMAND "${NODE_EXECUTABLE}" --test "${CMAKE_CURRENT_SOURCE_DIR}/tests/RotaryControl.test.mjs")
+endif()
+
 # A separate target for Benchmarks (keeps the Tests target fast)
 pamplejuce_add_benchmarks()
 

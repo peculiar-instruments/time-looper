@@ -20,6 +20,9 @@ public:
     static constexpr int minimumSize = 600;
     static constexpr int maximumSize = 15000;
     static constexpr std::array<float, 8> tapPositions { 0.11f, 0.19f, 0.28f, 0.37f, 0.49f, 0.61f, 0.78f, 1.0f };
+    // The taps add up to about 5x, and the feedback adds more. This keeps full-scale
+    // noise below 0 dBFS peak at any Time/Modify (about -10 dB RMS). Set by ear later.
+    static constexpr float outputLevel = 0.2f;
     static constexpr std::array<float, 8> tapGains { 0.9f, 0.8f, 0.72f, 0.64f, 0.56f, 0.5f, 0.44f, 0.4f };
 
     WetReverb()
@@ -40,6 +43,18 @@ public:
                 stage.clear();
         dampLeft = dampRight = 0.0f;
         size = targetSize;
+    }
+
+    // Clear the old tail a chunk per tick while this mode is not playing.
+    void startClear() noexcept { clearing.start(); }
+    bool clearStep() noexcept
+    {
+        dampLeft = dampRight = 0.0f;
+        return clearing.step (left, right,
+                              feedbackLeft[0], feedbackLeft[1], feedbackLeft[2],
+                              feedbackRight[0], feedbackRight[1], feedbackRight[2],
+                              outputLeft[0], outputLeft[1], outputLeft[2],
+                              outputRight[0], outputRight[1], outputRight[2]);
     }
 
     void set (float time, float modify, bool freezeOn) noexcept
@@ -90,14 +105,15 @@ public:
         for (auto& stage : outputRight)
             sumRight = stage.process (sumRight, smear);
 
-        outLeft = 0.4f * sumLeft;
-        outRight = 0.4f * sumRight;
+        outLeft = outputLevel * sumLeft;
+        outRight = outputLevel * sumRight;
     }
 
 private:
     TickLine left, right;
     std::array<Allpass, 3> feedbackLeft, feedbackRight;
     std::array<Allpass, 3> outputLeft, outputRight;
+    ChunkedClear clearing;
     float size = minimumSize;
     float targetSize = minimumSize;
     float decay = 0.6f;

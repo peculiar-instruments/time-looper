@@ -44,10 +44,45 @@ public:
 
     void clear() noexcept { std::fill (data.begin(), data.end(), 0.0f); }
 
+    // Clears part of the buffer, so a large clear can be spread over many ticks.
+    void clearRange (int start, int count) noexcept
+    {
+        const auto first = std::clamp (start, 0, capacity());
+        const auto last = std::clamp (start + count, 0, capacity());
+        std::fill (data.begin() + first, data.begin() + last, 0.0f);
+    }
+
 private:
     std::vector<float> data;
     int mask = 0;
     int writeIndex = 0;
+};
+
+// Spreads clearing a set of lines over many ticks, a chunk per tick, so switching
+// modes never does one big clear inside a single audio callback.
+class ChunkedClear
+{
+public:
+    static constexpr int chunk = 1024;
+
+    void start() noexcept { cursor = 0; }
+    bool done() const noexcept { return cursor < 0; }
+
+    // Returns true when finished.
+    template <typename... Lines>
+    bool step (Lines&... lines) noexcept
+    {
+        if (cursor < 0)
+            return true;
+        (lines.clearRange (cursor, chunk), ...);
+        cursor += chunk;
+        if (((cursor >= lines.capacity()) && ...))
+            cursor = -1;
+        return cursor < 0;
+    }
+
+private:
+    int cursor = -1;
 };
 
 // Schroeder allpass: smears (diffuses) without colouring the level.
@@ -65,6 +100,8 @@ public:
     }
 
     void clear() noexcept { line.clear(); }
+    int capacity() const noexcept { return line.capacity(); }
+    void clearRange (int start, int count) noexcept { line.clearRange (start, count); }
 
 private:
     TickLine line;

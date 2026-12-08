@@ -52,8 +52,10 @@ export function createRotaryControl(id, state, defaultNormalised, valueLabels = 
 
   function render() {
     const { name: parameterName, label, start, end } = state.properties;
-    const normalised = state.getNormalisedValue();
-    if (!parameterName || !Number.isFinite(normalised) || end <= start) return;
+    const raw = state.getNormalisedValue();
+    if (!parameterName || !Number.isFinite(raw) || end <= start) return;
+    // Stepped knobs point at the step their label names, never between steps.
+    const normalised = stepCount ? Math.round(raw * stepCount) / stepCount : raw;
 
     ready = true;
     name.textContent = parameterName;

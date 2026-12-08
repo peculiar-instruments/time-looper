@@ -135,3 +135,28 @@ test("rotary control sends balanced gestures and follows host automation", async
     delete globalThis.window;
   }
 });
+
+test("stepped knob points at the step its label names", async () => {
+  const incoming = new Map();
+  globalThis.document = { createElement: element };
+  globalThis.window = {
+    __JUCE__: {
+      initialisationData: { __juce__sliders: ["mode"], __juce__functions: [], __juce__toggles: [], __juce__comboBoxes: [] },
+      backend: { addEventListener(name, callback) { incoming.set(name, callback); }, emitEvent() {} },
+    },
+  };
+  try {
+    const { getSliderState } = await importSource("../JUCE/modules/juce_gui_extra/native/typescript/webview-interop/dist/index.js");
+    const { createRotaryControl } = await importSource("../source/ui/rotary.js");
+    const control = createRotaryControl("mode", getSliderState("mode"), 0, ["A", "B", "C"]);
+    const [dial, , value] = control.children;
+    const receive = incoming.get("__juce__slidermode");
+    receive({ eventType: "propertiesChanged", name: "Mode", label: "", start: 0, end: 2, interval: 1, skew: 1 });
+    receive({ eventType: "valueChanged", value: 0.8 }); // between A and B, nearer B
+    assert.equal(value.textContent, "B");
+    assert.equal(dial.attributes.get("aria-valuenow"), "0.5");
+  } finally {
+    delete globalThis.document;
+    delete globalThis.window;
+  }
+});
