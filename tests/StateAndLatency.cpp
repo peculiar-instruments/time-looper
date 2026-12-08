@@ -22,7 +22,10 @@ TEST_CASE ("Every parameter survives save and reload", "[state]")
     for (int i = 0; i < params.size(); ++i)
     {
         auto* p = params[i];
-        p->setValueNotifyingHost (p->getDefaultValue() < 0.5f ? 0.8f : 0.2f);
+        // On/off switches only take 0 or 1 (a host can't set 0.8 on one), the rest take 0.8 or 0.2
+        const auto isSwitch = dynamic_cast<juce::AudioParameterBool*> (p) != nullptr;
+        const auto flipped = p->getDefaultValue() < 0.5f;
+        p->setValueNotifyingHost (isSwitch ? (flipped ? 1.0f : 0.0f) : (flipped ? 0.8f : 0.2f));
     }
 
     juce::MemoryBlock state;
