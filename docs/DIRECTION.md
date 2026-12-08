@@ -11,7 +11,17 @@
 
 ## How it is built
 
-**One central clock.** A single, lightweight clock is the only source of timing. Delay, reverb, slip, looper and ramping all read from it, so turning Clock moves everything together and nothing can drift apart. Time is counted in samples, never wall-clock time.
+### The central clock is a sample-rate clock
+
+The pedal's Clock knob is not a tempo. It is the sample rate that the whole effect runs at (manual pp. 18-19; MIDI manual p. 8 lists 11 steps, 2 to 64 kHz, in octaves and fifths). Halving it halves the speed of everything: loops play an octave lower and last twice as long, delay and reverb times double, and the sound gets grittier, all at once.
+
+So our central clock is a **tick generator**. The Clock knob sets how many times per second the capsule's DSP runs (a "tick"). Every buffer, delay time, loop length and slice size is counted in ticks. Turn Clock down and everything slows, drops in pitch and gets rougher together, with no extra code per feature, and nothing can drift because nothing has its own time base.
+
+Sound enters and leaves this tick domain through **sample-and-hold, with no anti-alias or smoothing filter**. The missing filter is deliberate: it gives the metallic, aliased crunch at low Clock that defines the pedal's sound (see "Why we are confident" below). A filtered, "clean" resampler would sound like a dull reverb, which is exactly what our early renders got wrong.
+
+This is still the lightest design. A tick is one step of a phase counter, the DSP runs once per tick instead of once per host sample, and so the cost **falls** as Clock goes down. At the top step it costs about the same as running at the host rate. Because ticks are counted against the host sample counter with a fractional phase, it works the same at 44.1, 48 or 96 kHz host rates (spec rule 4).
+
+**Two time bases, one clock.** The engine counts host samples; the capsule counts ticks derived from them. Ramping runs on host samples, because ramping moves Clock and can't run inside the thing it moves. Everything else in the capsule runs on ticks.
 
 Clock don'ts, because these caused drift bugs in an earlier project:
 
@@ -19,22 +29,79 @@ Clock don'ts, because these caused drift bugs in an earlier project:
 - No part does its own tempo or time maths. The clock does it once.
 - No timers, extra threads or allocation in the audio path.
 
-**Main blocks**, all reading the clock:
+**Zero latency still holds.** The dry signal never enters the tick domain, so it is never delayed and the plugin reports 0 samples. The wet signal waits at most one tick, half a millisecond at the lowest Clock step, which is what the pedal does too.
 
-1. Central clock
-2. Shared audio memory: preallocated delay, reverb and loop buffers, addressed in clock units
-3. Wet channel: Reverb, Delay, Slip, Freeze
-4. Loop channel: always-listening micro-looper with Env, Tape and Stretch
-5. Ramping (a slow modulator, on Clock and Mix in v1)
+### Engine and capsule
+
+```
+HOST audio in --+------------------ dry (never delayed) ------------------+
+                |                                                         |
+ENGINE          v                                                         |
+  host sample counter --> CENTRAL CLOCK (tick generator; rate set by capsule)
+                |              | ticks                                    |
+                v              v                                          |
+          [hold in] ===== TICK DOMAIN ===== [hold out]   no filters:      |
+                |                               ^        aliasing and     |
+CAPSULE         v                               |        images are the   |
+  +------- always-recording loop buffer (fixed ticks, ~32 s at lowest Clock) sound
+  |  Loop channel: Env / Tape / Stretch, overdub, fade, no dub, freeze    |
+  |  Wet channel:  Reverb (multi-tap + smear) / Delay / Slip, freeze      |
+  |  Routing: wet on input, on loop, or both                              |
+  +-----------------------------> spread, tone, level balance, MIX <------+
+ENGINE: params, state, presets, ramp generator, GUI shell, tests --> HOST out
+```
+
+**Engine** (shared, reusable by later capsules): host audio in and out and the dry path, the host sample counter, the tick generator with sample-and-hold in and out, the preallocated memory pool, parameters, state and presets, the ramp generator, the GUI shell and the tests. A later bitcrusher or sampler capsule could reuse the tick domain as it is.
+
+**Capsule** (this pedal): the Clock step table (the 11 steps, plus Smooth), and everything inside the tick domain: the always-recording loop buffer, the three loop modes, the three wet modes, freeze, routing, overdub, fade and no dub, spread, tone, level balance, mix, plus its control table and layout.
+
+In v1 the split is just a clean folder boundary, `source/engine/` and `source/capsules/time-looper/`, not a framework. The central clock plus capsule pattern is already proven in `thegdyne`'s earlier noise-engine project, where it made each sound module much smaller and cut mistakes.
+
+**Main blocks**, in build order:
+
+1. Central clock (tick generator, sample-and-hold in and out)
+2. Shared audio memory: preallocated delay, reverb and loop buffers, addressed in ticks
+3. Wet channel: Delay, then Reverb, then Slip, then Freeze
+4. Loop channel: always-listening micro-looper with Tape, then Stretch and Env
+5. Ramping (a slow modulator on Clock and Mix in v1, on host samples)
 6. Routing, mix and stereo
 7. Parameters, state and presets
 8. WebView GUI
 
-Start with the lightest design for each block (for example shared read/write heads rather than an always-on resampler, granular Stretch first) and add weight only when listening shows it is needed.
-
-**Engine and capsule.** Code is split into a shared engine (clock, audio in and out, parameters, state, GUI shell, tests) and the pedal's own sound (its DSP, control table and layout) as the first "capsule". In v1 that is just a clean folder boundary, `source/engine/` and `source/capsules/time-looper/`, not a framework. The central clock plus capsule pattern is already proven in `thegdyne`'s earlier noise-engine project, where it made each sound module much smaller and cut mistakes.
+Start with the lightest design for each block (for example granular Stretch first) and add weight only when listening shows it is needed.
 
 **Every setting must survive save and reload.** A test sets every parameter to a non-default value, saves state, loads it into a fresh instance and checks every value came back. In the earlier project, settings that didn't save were the most common bug, so this catches them before anyone has to.
+
+## Why we are confident we can hit the sound
+
+The goal is that tweaking this plugin feels like tweaking the real pedal, for example with a modular synth feeding it. We measured public demo recordings of the pedal (the maker's own video manual and a long user demo; private listening copies only, nothing committed here). Three things give us confidence.
+
+**1. The signature sound is measurable, and it matches the design above.** With Clock turned down, the spectrum fills with evenly spaced image tones separated by deep notches, reaching up to about 15 kHz. That is the textbook fingerprint of sample-and-hold output at a low rate with no smoothing filter: the notches sit at whole multiples of the internal rate. In one delay demo the notch spacing is 3.91 kHz, then exactly half, 1.95 kHz, after a Clock step down. Other demos show 2.93 kHz. Those are the manual's 4, 2 and 3 kHz steps, all scaled by the same 0.977 (which suggests a real top rate nearer 62.5 kHz than 64). As loops are overdubbed at low Clock, the image tones are recorded in and pile up, exactly as a tick-domain loop buffer would. A user demo also confirms the loop holds about 30 seconds at the lowest Clock, matching a fixed 64,000-tick buffer (32 s at 2 kHz).
+
+**2. Every control maps to one block.** Nothing in the pedal needs machinery we haven't planned for:
+
+| Control | Block | How it works |
+|---|---|---|
+| Clock (and Smooth) | Central clock | Sets tick rate from the 11-step table, or continuously with Smooth |
+| Mix | Output mix | Dry vs effect, dry path untouched |
+| Wet Time / Modify: Reverb | Wet channel | Multi-tap cluster in ticks; Time = size and decay; Modify = smear from separate taps (min) to a wash (max) |
+| Wet Time / Modify: Delay | Wet channel | Tick-domain delay line; Time crossfades (no pitch bend); Modify = feedback, max = infinite |
+| Wet Time / Modify: Slip | Wet channel | Continuous capture with a second read head; Time = sample size; Modify = speed in semitone steps, forward or reverse |
+| Wet freeze | Wet channel | Holds the current buffer; knobs still act on it |
+| Loop on / overdub | Loop channel | Always-recording tick buffer; engaging plays what just happened |
+| Loop Length / Modify: Tape | Loop channel | Length = play window; Modify = 0.5x/1x/2x/4x, forward or reverse |
+| Loop Length / Modify: Stretch | Loop channel | Grains through the buffer; Length = slice size; Modify = rate and direction, noon = frozen |
+| Loop Length / Modify: Env | Loop channel | Input detector repeats the current slice while you play |
+| Routing switch | Routing | Wet on input, loop, or both |
+| Spread, tone, width, level balance, fade, no dub, direct micro-loop, trails, dry kill | Routing, mix and stereo | Small per-mode switches, see [BEHAVIOUR.md](BEHAVIOUR.md) |
+
+**3. We check it against the real thing, control by control.** For each row above we keep a short private reference clip of the pedal doing that move (for example "delay, Clock stepped down", "tape at 2x with low Clock", "reverb Modify swept from wash to taps"). We render the same move through our DSP with the offline render tool and compare by ear and with the same measurements: image-tone spacing, bandwidth edge, stereo width, repeat period. A row is done when `thegdyne` and `stevebriggs-tech` both hear it as the same character. The checklist lives in [BEHAVIOUR.md](BEHAVIOUR.md).
+
+**Honest unknowns, settled by ear:**
+
+- The exact top internal rate (62.5 or 64 kHz) and whether the top step has any gentle filtering. Both are one constant each.
+- The reverb's tap pattern. Demos show a recurring 55 to 80 ms short repeat that is probably its tap spacing; we tune the taps against the reverb clips.
+- How much grain and click the loop and stretch boundaries should keep. The pedal's own demos show audible loop-boundary clicks and "zipper" noise when Time moves, so we should not over-polish.
 
 ## Deliberately later
 

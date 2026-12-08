@@ -26,7 +26,9 @@ v1 matches the reference pedal's behaviour, described from its public user manua
 - [ ] Lower Clock adds downsampling grit and aliasing on purpose (p. 19).
 - [ ] Smooth option: continuous Clock sweep instead of steps (pp. 20-21).
 - [ ] Overdubbed material keeps its position when Clock moves (p. 30).
-- [ ] Engine: light shared-ratio read/write heads first; a true variable-rate engine only if listening shows it is needed (#8).
+- [ ] Clock is a sample-rate clock: the capsule's DSP runs once per tick, and all buffers and times are counted in ticks ([DIRECTION.md](DIRECTION.md)).
+- [ ] Sound enters and leaves the tick domain by sample-and-hold with **no** anti-alias or smoothing filter; the resulting images and aliasing at low Clock are the sound.
+- [ ] Per-control A/B against private reference clips of the pedal: each row of the control table in DIRECTION.md passes when both of us hear the same character.
 
 ## Wet channel
 
