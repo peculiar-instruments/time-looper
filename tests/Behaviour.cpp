@@ -558,3 +558,42 @@ TEST_CASE ("Routing Loop with the loop off is silent by design, and sounds once 
     set (processor, param::loopOn.id, 1.0f);
     CHECK (power (render (processor, silence (1.5)).left) > 1.0e-5);
 }
+
+// ---- Loop and Freeze together --------------------------------------------------------
+
+TEST_CASE ("The loop plays with Freeze on, in every mode and routing, as it does with Freeze off", "[behaviour][loop][freeze]")
+{
+    for (int mode = 0; mode < 2; ++mode)
+        for (int routing = 0; routing < 3; ++routing)
+            for (int freezeBeforeLoop = 0; freezeBeforeLoop < 2; ++freezeBeforeLoop)
+            {
+                CAPTURE (mode, routing, freezeBeforeLoop);
+                auto loopPower = [&] (bool freeze)
+                {
+                    PluginProcessor processor;
+                    set (processor, param::mix.id, 100.0f);
+                    set (processor, param::wetMode.id, static_cast<float> (mode));
+                    set (processor, param::routing.id, static_cast<float> (routing));
+                    set (processor, param::loopLength.id, 50.0f);
+                    processor.prepareToPlay (sampleRate, 64);
+                    std::vector<float> tone (static_cast<std::size_t> (2.0 * sampleRate));
+                    for (std::size_t i = 0; i < tone.size(); ++i)
+                        tone[i] = 0.5f * std::sin (static_cast<float> (i) * 0.07f);
+                    if (freeze && freezeBeforeLoop == 0)
+                        set (processor, param::wetFreeze.id, 1.0f);
+                    render (processor, tone);
+                    if (freeze && freezeBeforeLoop == 1)
+                        set (processor, param::wetFreeze.id, 1.0f);
+                    set (processor, param::loopOn.id, 1.0f);
+                    const auto output = render (processor, silence (1.0));
+                    return power (output.left, 12000, 48000);
+                };
+                const auto free = loopPower (false);
+                const auto frozen = loopPower (true);
+                CAPTURE (db (free), db (frozen));
+                // Frozen, the wet takes no new input, so the loop loses the reverb or echo it
+                // would otherwise feed, but the loop itself must still play at full level.
+                CHECK (db (frozen / power (std::vector<float> (static_cast<std::size_t> (48000), 0.5f))) > -9.0);
+                CHECK (db (frozen / free) > -6.0);
+            }
+}
