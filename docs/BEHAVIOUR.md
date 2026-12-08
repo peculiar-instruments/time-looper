@@ -13,7 +13,7 @@ v1 matches the reference pedal's behaviour, described from its public user manua
 ## Real time and reliability
 
 - [ ] **No added latency** (`thegdyne`): the plugin reports 0 samples to the host in every mode, with no lookahead or block buffering, and the dry signal passes with zero delay, like the pedal (rule 10). A test asserts it.
-- [ ] **Every setting survives save and reload**: a test round-trips every parameter through saved state (rule 13).
+- [ ] **Every setting survives save and reload**: a test round-trips every parameter and every MIDI mapping through saved state (rule 13).
 - [ ] Light enough to run at small buffers (64 samples) without dropouts; realtime rules 3 and 4 apply.
 
 ## Clock
@@ -60,9 +60,21 @@ v1 matches the reference pedal's behaviour, described from its public user manua
 - [ ] Ramping (pp. 46-47): a slow modulator that sweeps a knob between two positions by itself. v1 targets Clock and Mix only; it runs on host samples counted by the central clock. **Sweep** switch in v1: up = the knob's setting is the top of the bounce, down = it is the bottom (needed for the common chorus/vibrato use: Clock near max, Smooth on, bounce just below the top). Polarity post-v1.
 - [ ] The small switches (pp. 14-17): Fade (overdubs decay), Direct micro-loop, Trails, Dry kill, No dub. In v1; players rely on them.
 
+## MIDI control (engine feature, every capsule)
+
+- [ ] **MIDI learn** on every control: right-click (or learn mode), move a hardware control, mapped. One armed at a time, first CC wins, Escape or second right-click cancels, re-learn replaces, unlearn and clear all. One CC can drive several controls.
+- [ ] **Default CC map** for this capsule from the pedal's published CC table (MIDI pp. 3-8): knobs, switches, freeze, overdub, loop on. Checked against the printed manual when the control table is written. Learned mappings override it.
+- [ ] **Pickup**: after project or preset load, a mapped control waits until the hardware passes its current value.
+- [ ] Mappings saved with the project state, schema-versioned (rule 13).
+- [ ] Realtime: fixed 16 x 128 lookup on the audio thread, lock-free queue to the message thread, applied as host parameter changes with gestures, so automation and GUI agree (rules 3, 11).
+- [ ] Listens on all MIDI channels by default; the host decides what MIDI reaches the plugin.
+- [ ] Needs MIDI input: AU type `aumf` instead of `aufx` (decided 2026-12-08, replaces the #7 choice).
+- [ ] **Host checks before the AU identity freezes:** Logic: normal audio insert works; MIDI reaches the plugin by at least one documented route (instrument slot plus side chain, or the insert's MIDI source if offered); mappings persist after save and reopen. Live: MIDI routed to the VST3 reaches it; mapped controls automate. Working routing written up for users.
+- [ ] **Tests:** a CC flood (queue full) drops or coalesces values without blocking or losing the latest one; changing a mapping while CCs arrive is safe; pickup works on stepped and switch controls, not just knobs.
+
 ## Hardware-only, replaced by host features
 
-Footswitch hold and latch timing, 122 preset slots (host presets instead), true bypass (host bypass), MIDI channel, CV and expression, tap tempo.
+Footswitch hold and latch timing, 122 preset slots (host presets instead), true bypass (host bypass), MIDI channel setting (host routing instead), Program Change presets (host presets), CV and expression, tap tempo.
 
 ## Post-v1
 
