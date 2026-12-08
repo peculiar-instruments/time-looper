@@ -136,7 +136,7 @@ Chosen at milestone 1. Changing any of these later breaks saved Live Sets and Lo
 |---|---|---|
 | Unit tests | `ctest` | Claude Code |
 | Offline render | `tools/render --preset x --in refs/modular.wav --bpm 120` writes WAV, waveform/spectrogram PNG, `report.json` (peak, RMS, DC, decay time, loop length error in samples, tempo-sync error in ms) | Claude Code reads the report; the author listens to the WAV |
-| Validation | `pluginval --strictness-level 8` on VST3 and AU, `auval -v aufx <plugin code> <manufacturer code>` | Claude Code |
+| Validation | `pluginval --strictness-level 8` on VST3 and AU, `auval -v aumf <plugin code> <manufacturer code>` | Claude Code |
 | In Ableton | Build, rescan in Live, play | Author |
 | In Logic | AU from CI, play | Logic tester |
 
