@@ -63,9 +63,22 @@ h1 {
   margin: 0;
   opacity: 0;
   cursor: ew-resize;
+  touch-action: none;
 }
 
-output {
+.rotary-value, .rotary-entry {
+  box-sizing: border-box;
+  width: 100px;
+  padding: 4px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
   color: #a9e6bc;
+  font: inherit;
   font-variant-numeric: tabular-nums;
+  text-align: center;
 }
+
+.rotary-value { cursor: text; }
+.rotary-entry { border-color: #71808d; }
+.rotary-entry[aria-invalid="true"] { border-color: #ff907f; }

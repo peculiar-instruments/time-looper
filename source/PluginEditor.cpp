@@ -40,7 +40,11 @@ PluginEditor::PluginEditor (PluginProcessor& owner)
         {
             controls.push_back (sliderParameter);
             auto& relay = relays.emplace_back (std::make_unique<juce::WebSliderRelay> (sliderParameter->getParameterID()));
-            options = options.withOptionsFrom (*relay);
+            auto metadata = std::make_unique<juce::DynamicObject>();
+            metadata->setProperty ("id", sliderParameter->getParameterID());
+            metadata->setProperty ("defaultNormalised", static_cast<double> (parameter->getDefaultValue()));
+            options = options.withOptionsFrom (*relay)
+                          .withInitialisationData ("rotaryParameters", juce::var (metadata.release()));
         }
     }
 

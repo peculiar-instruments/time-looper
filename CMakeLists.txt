@@ -73,6 +73,7 @@ juce_add_plugin("${PROJECT_NAME}"
 
     # Change me!
     NEEDS_WEB_BROWSER TRUE
+    EDITOR_WANTS_KEYBOARD_FOCUS TRUE
     COMPANY_NAME "${COMPANY_NAME}"
     BUNDLE_ID "${BUNDLE_ID}"
 
@@ -124,6 +125,7 @@ juce_add_binary_data(TimeLooperUI
         source/ui/index.html
         source/ui/style.css
         source/ui/app.js
+        source/ui/rotary.js
         JUCE/modules/juce_gui_extra/native/typescript/webview-interop/dist/index.js)
 set_target_properties(TimeLooperUI PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
 

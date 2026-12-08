@@ -1,12 +1,33 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include "params/Params.h"
+#include <locale>
+#include <sstream>
 
 namespace
 {
 constexpr auto stateType = "TimeLooperState";
 constexpr auto schemaKey = "schemaVersion";
 constexpr int schemaVersion = 1;
+
+bool isValidState (const juce::XmlElement& xml)
+{
+    if (!xml.hasTagName (stateType) || xml.getStringAttribute (schemaKey) != juce::String (schemaVersion))
+        return false;
+
+    const auto* gain = xml.getFirstChildElement();
+    if (gain == nullptr || gain->getNextElement() != nullptr || !gain->hasTagName ("PARAM")
+        || gain->getStringAttribute ("id") != params::outputGain.id)
+        return false;
+
+    // Reject the entire snapshot on bad input so the current parameter remains intact.
+    // A classic-locale stream rejects non-finite spellings and overflow before DSP sees them.
+    std::istringstream value (gain->getStringAttribute ("value").toStdString());
+    value.imbue (std::locale::classic());
+    float gainDb = 0.0f;
+    return (value >> std::noskipws >> gainDb) && value.eof()
+        && gainDb >= params::outputGain.minimum && gainDb <= params::outputGain.maximum;
+}
 
 juce::AudioProcessorValueTreeState::ParameterLayout makeParameterLayout()
 {
@@ -111,7 +132,12 @@ bool PluginProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
         && (input == juce::AudioChannelSet::mono() || input == juce::AudioChannelSet::stereo());
 }
 
-void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&) noexcept
+#if defined(__clang__)
+ #if __has_feature(realtime_sanitizer) && __has_cpp_attribute(clang::nonblocking)
+    [[clang::nonblocking]]
+ #endif
+#endif
 {
     juce::ScopedNoDenormals noDenormals;
     outputGain.process (buffer.getReadPointer (0),
@@ -122,6 +148,7 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
 
 void PluginProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
+    // Keep the last rendered gain. On re-enable, ramp from it towards the latest parameter value.
     if (getTotalNumInputChannels() == 1)
         buffer.copyFrom (1, 0, buffer, 0, 0, buffer.getNumSamples());
 }
@@ -147,8 +174,11 @@ void PluginProcessor::getStateInformation (juce::MemoryBlock& destData)
 
 void PluginProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
+    if (data == nullptr || sizeInBytes <= 0)
+        return;
+
     if (auto xml = getXmlFromBinary (data, sizeInBytes);
-        xml != nullptr && xml->hasTagName (stateType) && xml->getStringAttribute (schemaKey) == juce::String (schemaVersion))
+        xml != nullptr && isValidState (*xml))
         parameters.replaceState (juce::ValueTree::fromXml (*xml));
 }
 

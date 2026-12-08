@@ -1,0 +1,122 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { test } from "node:test";
+
+async function importSource(path) {
+  const source = await readFile(new URL(path, import.meta.url));
+  return import(`data:text/javascript;base64,${source.toString("base64")}`);
+}
+
+function element() {
+  return {
+    children: [],
+    events: new Map(),
+    attributes: new Map(),
+    style: { setProperty() {} },
+    hidden: false,
+    append(...children) { this.children.push(...children); },
+    addEventListener(type, callback) { this.events.set(type, callback); },
+    setAttribute(name, value) { this.attributes.set(name, value); },
+    removeAttribute(name) { this.attributes.delete(name); },
+    focus() {},
+    select() {},
+    setPointerCapture() {},
+    trigger(type, properties = {}) {
+      this.events.get(type)({ preventDefault() {}, ...properties });
+    },
+  };
+}
+
+test("rotary control sends balanced gestures and follows host automation", async () => {
+  const sent = [];
+  const incoming = new Map();
+  globalThis.document = { createElement: element };
+  globalThis.window = {
+    __JUCE__: {
+      initialisationData: {
+        __juce__sliders: ["runtime_gain"],
+        __juce__functions: [],
+        __juce__toggles: [],
+        __juce__comboBoxes: [],
+      },
+      backend: {
+        addEventListener(name, callback) { incoming.set(name, callback); },
+        emitEvent(name, event) { sent.push({ name, ...event }); },
+      },
+    },
+  };
+
+  try {
+    const { getSliderState } = await importSource("../JUCE/modules/juce_gui_extra/native/typescript/webview-interop/dist/index.js");
+    const { createRotaryControl } = await importSource("../source/ui/rotary.js");
+    const control = createRotaryControl("runtime_gain", getSliderState("runtime_gain"), 0.75);
+    const [dial, label, value, entry] = control.children;
+    const [slider] = dial.children;
+    const receive = incoming.get("__juce__sliderruntime_gain");
+    const updateFromHost = scaled => receive({ eventType: "valueChanged", value: scaled });
+    assert.equal(sent.shift().eventType, "requestInitialUpdate");
+
+    receive({ eventType: "propertiesChanged", name: "Runtime Gain", label: "dB",
+      start: -80, end: 0, interval: 0, skew: 2 });
+    updateFromHost(-20);
+    assert.equal(label.textContent, "Runtime Gain");
+    assert.equal(value.textContent, "-20.0 dB");
+    assert.equal(slider.value, 0.5625);
+    assert.equal(sent.length, 0);
+
+    function assertGesture(expectedValue) {
+      assert.deepEqual(sent.map(event => event.eventType), ["sliderDragStarted", "valueChanged", "sliderDragEnded"]);
+      assert.ok(Math.abs(sent[1].value - expectedValue) < 0.000001);
+      sent.length = 0;
+    }
+
+    value.trigger("dblclick");
+    assert.equal(entry.value, "-20");
+    entry.value = "junk";
+    entry.trigger("keydown", { key: "Enter" });
+    assert.equal(entry.attributes.get("aria-invalid"), "true");
+    assert.equal(entry.hidden, false);
+    assert.equal(sent.length, 0);
+
+    entry.value = "-23.04";
+    entry.trigger("keydown", { key: "Enter" });
+    assertGesture(-23.04);
+    assert.equal(entry.hidden, true);
+
+    value.trigger("dblclick");
+    entry.value = "-120";
+    entry.trigger("keydown", { key: "Enter" });
+    assertGesture(-80);
+
+    value.trigger("dblclick");
+    entry.value = "-12";
+    updateFromHost(-40);
+    assert.equal(entry.value, "-12");
+    entry.trigger("keydown", { key: "Escape" });
+    assert.equal(value.textContent, "-40.0 dB");
+    assert.equal(sent.length, 0);
+
+    slider.trigger("pointerdown", { button: 0, pointerId: 1, clientX: 50, altKey: true });
+    assertGesture(Math.sqrt(0.75) * 80 - 80);
+
+    updateFromHost(-40);
+    slider.trigger("pointerdown", { button: 0, pointerId: 2, clientX: 50 });
+    slider.trigger("pointermove", { pointerId: 2, clientX: 70, shiftKey: true });
+    slider.trigger("pointercancel", { pointerId: 2 });
+    slider.trigger("lostpointercapture", { pointerId: 2 });
+    assertGesture(Math.sqrt(0.26) * 80 - 80);
+
+    updateFromHost(-40);
+    slider.trigger("pointerdown", { button: 0, pointerId: 3, clientX: 50 });
+    slider.trigger("pointermove", { pointerId: 3, clientX: 70, shiftKey: false });
+    slider.trigger("pointerup", { pointerId: 3 });
+    assertGesture(Math.sqrt(0.35) * 80 - 80);
+
+    slider.valueAsNumber = 0.49;
+    slider.trigger("input");
+    assertGesture(-24);
+  } finally {
+    delete globalThis.document;
+    delete globalThis.window;
+  }
+});

@@ -155,3 +155,92 @@ TEST_CASE ("Automatable output gain roundtrips in versioned processor state", "[
     restored.setStateInformation (state.getData(), static_cast<int> (state.getSize()));
     CHECK (restoredParameter.getValue() == Approx (restoredParameter.getDefaultValue()));
 }
+
+TEST_CASE ("Bypass preserves dry audio and re-enable ramps to gain changed during bypass", "[buses][gain]")
+{
+    PluginProcessor processor;
+    const auto stereo = juce::AudioChannelSet::stereo();
+    bool mono = false;
+    SECTION ("stereo input") {}
+    SECTION ("mono input")
+    {
+        mono = true;
+        REQUIRE (processor.setBusesLayout ({ { juce::AudioChannelSet::mono() }, { stereo } }));
+    }
+
+    auto& gain = getOutputGainParameter (processor);
+    gain.setValueNotifyingHost (gain.convertTo0to1 (-20.0f));
+    processor.prepareToPlay (48000.0, 960);
+    juce::AudioBuffer<float> audio (2, 960);
+    juce::MidiBuffer midi;
+    const auto resetInput = [&] {
+        for (int i = 0; i < audio.getNumSamples(); ++i)
+        {
+            audio.setSample (0, i, 0.5f);
+            audio.setSample (1, i, -0.25f);
+        }
+    };
+
+    gain.setValueNotifyingHost (gain.convertTo0to1 (0.0f));
+    resetInput();
+    processor.processBlockBypassed (audio, midi);
+    for (int i = 0; i < audio.getNumSamples(); ++i)
+    {
+        CHECK (audio.getSample (0, i) == Approx (0.5f));
+        CHECK (audio.getSample (1, i) == Approx (mono ? 0.5f : -0.25f));
+    }
+
+    resetInput();
+    processor.processBlock (audio, midi);
+    CHECK (audio.getSample (0, 0) == Approx (0.5f * (0.1f + 0.9f / 960.0f)));
+    CHECK (audio.getSample (0, 959) == Approx (0.5f));
+    CHECK (audio.getSample (1, 959) == Approx (mono ? 0.5f : -0.25f));
+}
+
+TEST_CASE ("A gain ramp retargets from the last rendered sample", "[gain]")
+{
+    dsp::OutputGain gain;
+    gain.prepare (48000.0, 0.0f);
+    std::array<float, 960> input;
+    std::array<float, 960> left {};
+    std::array<float, 960> right {};
+    input.fill (1.0f);
+
+    gain.process (input.data(), input.data(), left.data(), right.data(), 480, -20.0f);
+    const auto halfway = left[479];
+    CHECK (halfway == Approx (0.55f).margin (0.00005f));
+
+    gain.process (input.data(), input.data(), left.data(), right.data(), 960, 0.0f);
+    CHECK (left[0] == Approx (halfway + (1.0f - halfway) / 960.0f));
+    CHECK (left[958] < 1.0f);
+    CHECK (left[959] == Approx (1.0f));
+}
+
+TEST_CASE ("Corrupt or non-finite state preserves the active gain", "[state]")
+{
+    PluginProcessor processor;
+    auto& gain = getOutputGainParameter (processor);
+    gain.setValueNotifyingHost (gain.convertTo0to1 (-20.0f));
+    const auto before = gain.getValue();
+
+    juce::MemoryBlock state;
+    processor.getStateInformation (state);
+    auto xml = juce::AudioProcessor::getXmlFromBinary (state.getData(), static_cast<int> (state.getSize()));
+    REQUIRE (xml != nullptr);
+    auto* parameter = xml->getFirstChildElement();
+    REQUIRE (parameter != nullptr);
+
+    for (const auto* invalid : { "", "NaN", "inf", "-inf", "1e999", "-10dB", "-61", "1" })
+    {
+        CAPTURE (invalid);
+        parameter->setAttribute ("value", invalid);
+        juce::AudioProcessor::copyXmlToBinary (*xml, state);
+        processor.setStateInformation (state.getData(), static_cast<int> (state.getSize()));
+        CHECK (gain.getValue() == Approx (before));
+    }
+
+    const std::array<char, 12> corrupt {};
+    processor.setStateInformation (corrupt.data(), static_cast<int> (corrupt.size()));
+    processor.setStateInformation (nullptr, 12);
+    CHECK (gain.getValue() == Approx (before));
+}
