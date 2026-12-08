@@ -1,48 +1,64 @@
 #include "PluginEditor.h"
+#include "PluginProcessor.h"
+#include "TimeLooperUI.h"
 
-PluginEditor::PluginEditor (PluginProcessor& p)
-    : AudioProcessorEditor (&p), processorRef (p)
+namespace
 {
-    juce::ignoreUnused (processorRef);
+std::optional<juce::WebBrowserComponent::Resource> loadResource (const juce::String& path)
+{
+    const auto name = path == "/" ? juce::String ("index.html") : path.fromFirstOccurrenceOf ("/", false, false);
+    for (int i = 0; i < TimeLooperUI::namedResourceListSize; ++i)
+    {
+        if (name != TimeLooperUI::originalFilenames[i])
+            continue;
 
-    addAndMakeVisible (inspectButton);
+        int size = 0;
+        const auto* data = reinterpret_cast<const std::byte*> (
+            TimeLooperUI::getNamedResource (TimeLooperUI::namedResourceList[i], size));
+        const auto* mime = name.endsWith (".html") ? "text/html"
+                        : name.endsWith (".css") ? "text/css"
+                                                 : "text/javascript";
+        return juce::WebBrowserComponent::Resource { { data, data + size }, mime };
+    }
 
-    // this chunk of code instantiates and opens the melatonin inspector
-    inspectButton.onClick = [&] {
-        if (!inspector)
+    return std::nullopt;
+}
+}
+
+PluginEditor::PluginEditor (PluginProcessor& owner)
+    : AudioProcessorEditor (owner)
+{
+    auto options = juce::WebBrowserComponent::Options{}
+                       .withNativeIntegrationEnabled()
+                       .withKeepPageLoadedWhenBrowserIsHidden()
+                       .withResourceProvider (loadResource);
+
+    std::vector<juce::RangedAudioParameter*> controls;
+    for (auto* parameter : owner.getParameters())
+    {
+        if (auto* sliderParameter = dynamic_cast<juce::AudioParameterFloat*> (parameter))
         {
-            inspector = std::make_unique<melatonin::Inspector> (*this);
-            inspector->onClose = [this]() { inspector.reset(); };
+            controls.push_back (sliderParameter);
+            auto& relay = relays.emplace_back (std::make_unique<juce::WebSliderRelay> (sliderParameter->getParameterID()));
+            auto metadata = std::make_unique<juce::DynamicObject>();
+            metadata->setProperty ("id", sliderParameter->getParameterID());
+            metadata->setProperty ("defaultNormalised", static_cast<double> (parameter->getDefaultValue()));
+            options = options.withOptionsFrom (*relay)
+                          .withInitialisationData ("rotaryParameters", juce::var (metadata.release()));
         }
+    }
 
-        inspector->setVisible (true);
-    };
+    browser = std::make_unique<juce::WebBrowserComponent> (options);
+    addAndMakeVisible (*browser);
 
-    // Make sure that before the constructor has finished, you've set the
-    // editor's size to whatever you need it to be.
-    setSize (400, 300);
-}
+    for (std::size_t i = 0; i < controls.size(); ++i)
+        attachments.push_back (std::make_unique<juce::WebSliderParameterAttachment> (*controls[i], *relays[i], nullptr));
 
-PluginEditor::~PluginEditor()
-{
-}
-
-void PluginEditor::paint (juce::Graphics& g)
-{
-    // (Our component is opaque, so we must completely fill the background with a solid colour)
-    g.fillAll (getLookAndFeel().findColour (juce::ResizableWindow::backgroundColourId));
-
-    auto area = getLocalBounds();
-    g.setColour (juce::Colours::white);
-    g.setFont (16.0f);
-    auto helloWorld = juce::String ("Hello from ") + PRODUCT_NAME_WITHOUT_VERSION + " v" VERSION + " running in " + CMAKE_BUILD_TYPE;
-    g.drawText (helloWorld, area.removeFromTop (150), juce::Justification::centred, false);
+    setSize (360, 280);
+    browser->goToURL (juce::WebBrowserComponent::getResourceProviderRoot());
 }
 
 void PluginEditor::resized()
 {
-    // layout the positions of your child components here
-    auto area = getLocalBounds();
-    area.removeFromBottom(50);
-    inspectButton.setBounds (getLocalBounds().withSizeKeepingCentre(100, 50));
+    browser->setBounds (getLocalBounds());
 }

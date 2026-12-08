@@ -1,0 +1,183 @@
+const clampUnit = value => Math.max(0, Math.min(1, value));
+const decimalNumber = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
+
+// Pixels of vertical travel for the full range. Shift divides the speed by fineFactor.
+export const dragPixels = 200;
+export const fineFactor = 10;
+
+// Standard plugin knob:
+// - drag up = more, down = less (vertical only), and the drag keeps going when the
+//   pointer leaves the knob or the window (pointer capture)
+// - Shift while dragging = fine adjustment, can be pressed or released mid-drag
+// - double-click (or Option/Alt-click) resets to the default
+// - arrow keys, Page Up/Down, Home/End when focused; Shift + arrows = fine
+// - double-click the value text to type a value
+//
+// The knob is a plain element with role="slider". There is no native <input type="range">
+// underneath, so the browser's own slider handling can't fight the drag.
+export function createRotaryControl(id, state, defaultNormalised) {
+  const control = document.createElement("div");
+  const name = document.createElement("label");
+  const dial = document.createElement("div");
+  const value = document.createElement("button");
+  const entry = document.createElement("input");
+  control.className = "control";
+  name.htmlFor = id;
+  dial.className = "dial";
+  dial.id = id;
+  dial.tabIndex = 0;
+  dial.setAttribute("role", "slider");
+  dial.setAttribute("aria-valuemin", "0");
+  dial.setAttribute("aria-valuemax", "1");
+  dial.setAttribute("aria-disabled", "true");
+  dial.title = "Drag up or down. Shift-drag for fine adjustment. Double-click to reset.";
+  value.className = "rotary-value";
+  value.type = "button";
+  value.disabled = true;
+  value.title = "Double-click to enter a value";
+  entry.className = "rotary-entry";
+  entry.type = "text";
+  entry.inputMode = "decimal";
+  entry.hidden = true;
+  control.append(dial, name, value, entry);
+
+  let ready = false;
+
+  function render() {
+    const { name: parameterName, label, start, end } = state.properties;
+    const normalised = state.getNormalisedValue();
+    if (!parameterName || !Number.isFinite(normalised) || end <= start) return;
+
+    ready = true;
+    name.textContent = parameterName;
+    entry.setAttribute("aria-label", `${parameterName} (${start} to ${end} ${label})`);
+    dial.setAttribute("aria-label", parameterName);
+    dial.removeAttribute("aria-disabled");
+    dial.setAttribute("aria-valuenow", String(normalised));
+    value.disabled = false;
+    const display = `${state.getScaledValue().toFixed(1)} ${label}`.trim();
+    dial.style.setProperty("--angle", `${-135 + 270 * normalised}deg`);
+    value.textContent = display;
+    dial.setAttribute("aria-valuetext", display);
+  }
+
+  function setWithGesture(normalised) {
+    state.sliderDragStarted();
+    state.setNormalisedValue(clampUnit(normalised));
+    state.sliderDragEnded();
+    render();
+  }
+
+  function reset() {
+    if (ready) setWithGesture(defaultNormalised);
+  }
+
+  let drag;
+  dial.addEventListener("pointerdown", event => {
+    if (event.button !== 0 || drag || !ready) return;
+    event.preventDefault();
+    dial.focus();
+    if (event.altKey) {
+      reset();
+      return;
+    }
+    dial.setPointerCapture(event.pointerId);
+    drag = { id: event.pointerId, y: event.clientY, normalised: state.getNormalisedValue(), active: false };
+  });
+
+  dial.addEventListener("pointermove", event => {
+    if (drag?.id !== event.pointerId) return;
+    const delta = drag.y - event.clientY; // screen y grows downwards, so up = more
+    if (delta === 0) return;
+    drag.y = event.clientY;
+    drag.normalised = clampUnit(drag.normalised + delta / (dragPixels * (event.shiftKey ? fineFactor : 1)));
+    if (!drag.active) {
+      state.sliderDragStarted();
+      drag.active = true;
+    }
+    state.setNormalisedValue(drag.normalised);
+    render();
+  });
+
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+    dial.addEventListener(type, event => {
+      if (drag?.id !== event.pointerId) return;
+      if (drag.active) state.sliderDragEnded();
+      drag = undefined;
+    });
+  }
+
+  dial.addEventListener("dblclick", event => {
+    event.preventDefault();
+    reset();
+  });
+
+  dial.addEventListener("keydown", event => {
+    if (!ready) return;
+    const step = event.shiftKey ? 0.001 : 0.01;
+    const current = state.getNormalisedValue();
+    const keys = {
+      ArrowUp: current + step,
+      ArrowRight: current + step,
+      ArrowDown: current - step,
+      ArrowLeft: current - step,
+      PageUp: current + 0.1,
+      PageDown: current - 0.1,
+      Home: 0,
+      End: 1,
+    };
+    if (!(event.key in keys)) return;
+    event.preventDefault();
+    setWithGesture(keys[event.key]);
+  });
+
+  function openEntry() {
+    if (value.disabled || !entry.hidden) return;
+    entry.value = String(state.getScaledValue());
+    entry.removeAttribute("aria-invalid");
+    value.hidden = true;
+    entry.hidden = false;
+    entry.focus();
+    entry.select();
+  }
+
+  function closeEntry(restoreFocus) {
+    if (entry.hidden) return;
+    value.hidden = false;
+    entry.hidden = true;
+    if (restoreFocus) value.focus();
+  }
+
+  value.addEventListener("dblclick", openEntry);
+  value.addEventListener("click", event => {
+    if (event.altKey) reset();
+    else if (event.detail === 0) openEntry();
+  });
+  entry.addEventListener("blur", () => closeEntry(false));
+  entry.addEventListener("input", () => entry.removeAttribute("aria-invalid"));
+  entry.addEventListener("keydown", event => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      closeEntry(true);
+      return;
+    }
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    const text = entry.value.trim();
+    const number = Number(text);
+    if (!decimalNumber.test(text) || !Number.isFinite(number)) {
+      entry.setAttribute("aria-invalid", "true");
+      return;
+    }
+
+    const { start, end, skew } = state.properties;
+    const fraction = clampUnit((number - start) / (end - start));
+    setWithGesture(Math.pow(fraction, skew));
+    closeEntry(true);
+  });
+
+  state.propertiesChangedEvent.addListener(render);
+  state.valueChangedEvent.addListener(render);
+  render();
+  return control;
+}
