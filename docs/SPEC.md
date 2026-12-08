@@ -8,7 +8,7 @@ A free audio plugin for Ableton Live on macOS that recreates the behaviour of th
 
 Written mostly by Claude Code, judged by ear. Claude Code checks it is correct and stable; the author decides whether it sounds and feels right.
 
-One plugin, one repo. If a second plugin follows, shared code gets pulled into a template then, not now.
+One repo, built as a shared engine plus swappable DSP "capsules"; this plugin is the first capsule. v1 ships only this plugin. See [ENGINE.md](ENGINE.md).
 
 ## Targets
 
@@ -103,6 +103,8 @@ Chosen at milestone 1. Changing any of these later breaks saved Live Sets and Lo
     params/Params.h          single parameter table: id, name, range, default, skew, unit; plus routing and mode tables
     PluginProcessor.*        thin: fills Transport from the playhead, wires params to dsp, saves state
     PluginEditor.*           thin: hosts the WebView, binds params
+    engine/                  shared shell for every capsule (see ENGINE.md): clock, IO, bypass, state, GUI shell, Capsule.h
+    capsules/time-looper/    this plugin's DSP, control table, layout and presets
     ui/                      index.html, style.css, app.js, assets (embedded as BinaryData)
   tools/render/              console app: runs dsp offline, fills Transport from CLI args, writes WAV + report.json
   tests/                     Catch2
@@ -174,6 +176,7 @@ Each one ends with a plugin that loads in Live and Logic and passes CI.
 | 3 | Looper core | Record, play, overdub and clear as host parameters, loop length quantised to host bars, max 60 s. No clicks at loop boundaries (crossfade) |
 | 4 | Looper modes | Tape (varispeed and reverse), Env, then Stretch. Stretch is the hardest; accept a simple granular version first. Latency reported if needed |
 | 5 | Routing and finish | Three routing modes, modify controls, final GUI design, factory presets as host presets |
+| Post-v1 | Capsule loader | Loader build with fixed parameter slots loads capsules from presets; a second capsule ships. See [ENGINE.md](ENGINE.md) |
 
 ## Open questions
 
@@ -182,3 +185,4 @@ Each one ends with a plugin that loads in Live and Logic and passes CI.
 3. Which MOOD MkII behaviours matter most? Worth listing from the pedal's manual before milestone 2, e.g. whether the looper should record continuously so it can capture what just happened (changes rule 9).
 4. Which Ableton Live version and Logic version to test against.
 5. CPU budget per instance.
+6. Engine and capsules: loader approach and slot count, open questions in [ENGINE.md](ENGINE.md).
