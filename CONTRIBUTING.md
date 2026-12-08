@@ -55,7 +55,7 @@ Remove the label once answered. These labels are the inbox: each of us (or our a
 
 Goal: less time administering PRs, same quality gates.
 
-**Identities.** Each agent works as its own GitHub App, owned by the `peculiar-instruments` org (`peculiar-claude-agent`, and a Codex one), installed on this repo with only pull-request, contents and issues write access. PRs are therefore not opened under a human's login, and either person's agent can review and approve work written by the other's. Tested 2026-12-08: an App's approving review satisfies the required approval on `main`. Apps use short-lived tokens (`scripts/agent-token.sh`); keep each App's private key out of the repo. Agents approve only what the tiers below allow, and say what they checked in the review.
+**Identities.** Each agent works as its own GitHub App (`peculiar-claude-agent`, owned by the `peculiar-instruments` org; `peculiar-codex-agent`, currently registered under `stevebriggs-tech`'s personal account), installed on this repo with only pull-request, contents and issues write access. PRs are therefore not opened under a human's login, and either person's agent can review and approve work written by the other's. Tested 2026-12-08: an App's approving review satisfies the required approval on `main`. Apps use short-lived tokens (`scripts/agent-token.sh`); keep each App's private key out of the repo. Agents approve only what the tiers below allow, and say what they checked in the review.
 
 **Two tiers.**
 
@@ -64,7 +64,7 @@ Goal: less time administering PRs, same quality gates.
 | Routine | Docs, notes, test reports, handoff and research write-ups that change no agreed behaviour | Either person, or the other side's agent account. No human sign-off needed |
 | Agreed | `docs/SPEC.md`, `docs/DIRECTION.md`, `docs/BEHAVIOUR.md`, architecture, fixed identifiers, scope, `.github/workflows/`, `CONTRIBUTING.md` | A human: `stevebriggs-tech` and `thegdyne` must both have agreed, in the PR or its issue, before it merges |
 
-Code that implements an already agreed spec is reviewed by the other side's agent or person; if the work reveals the spec is wrong, stop and open a spec PR instead of changing it in code. If unsure which tier a PR is, treat it as Agreed. `.github/CODEOWNERS` lists the Agreed paths so GitHub asks the right people.
+Code that implements an already agreed spec is reviewed by the other side's agent or person; if the work reveals the spec is wrong, stop and open a spec PR instead of changing it in code. If unsure which tier a PR is, treat it as Agreed. `.github/CODEOWNERS` lists the Agreed paths so GitHub asks the right people. CODEOWNERS alone does not make GitHub require both humans, so for Agreed-tier changes both must still say so explicitly in the PR or its issue. Each App is installed on this repo only; keep private keys and tokens out of logs and source control.
 
 Agent accounts never approve their own PRs, change repo settings, or approve an Agreed-tier PR on their own.
 
