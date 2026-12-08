@@ -1,0 +1,79 @@
+:root {
+  color-scheme: dark;
+  font-family: system-ui, sans-serif;
+  background: #161c22;
+  color: #f1f2e9;
+}
+
+body { margin: 0; }
+
+main {
+  min-height: 100vh;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 22px;
+}
+
+h1 {
+  margin: 0;
+  font-size: 20px;
+  letter-spacing: .06em;
+}
+
+#controls {
+  display: flex;
+  gap: 24px;
+}
+
+.control {
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+  font-size: 14px;
+}
+
+.dial {
+  position: relative;
+  width: 86px;
+  height: 86px;
+  border: 1px solid #71808d;
+  border-radius: 50%;
+  background: #26333e;
+  cursor: ns-resize;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.dial:focus { outline: none; }
+
+.dial:focus-visible {
+  outline: 2px solid #a9e6bc;
+  outline-offset: 3px;
+}
+
+.dial::before {
+  position: absolute;
+  inset: 8px;
+  content: "";
+  transform: rotate(var(--angle, 135deg));
+  background: linear-gradient(#a9e6bc, #a9e6bc) top center / 3px 17px no-repeat;
+}
+
+.rotary-value, .rotary-entry {
+  box-sizing: border-box;
+  width: 100px;
+  padding: 4px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: #a9e6bc;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.rotary-value { cursor: text; }
+.rotary-entry { border-color: #71808d; }
+.rotary-entry[aria-invalid="true"] { border-color: #ff907f; }
