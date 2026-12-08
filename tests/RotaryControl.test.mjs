@@ -51,7 +51,6 @@ test("rotary control sends balanced gestures and follows host automation", async
     const { createRotaryControl } = await importSource("../source/ui/rotary.js");
     const control = createRotaryControl("runtime_gain", getSliderState("runtime_gain"), 0.75);
     const [dial, label, value, entry] = control.children;
-    const [slider] = dial.children;
     const receive = incoming.get("__juce__sliderruntime_gain");
     const updateFromHost = scaled => receive({ eventType: "valueChanged", value: scaled });
     assert.equal(sent.shift().eventType, "requestInitialUpdate");
@@ -61,7 +60,7 @@ test("rotary control sends balanced gestures and follows host automation", async
     updateFromHost(-20);
     assert.equal(label.textContent, "Runtime Gain");
     assert.equal(value.textContent, "-20.0 dB");
-    assert.equal(slider.value, 0.5625);
+    assert.equal(dial.attributes.get("aria-valuenow"), "0.5625");
     assert.equal(sent.length, 0);
 
     function assertGesture(expectedValue) {
@@ -96,25 +95,41 @@ test("rotary control sends balanced gestures and follows host automation", async
     assert.equal(value.textContent, "-40.0 dB");
     assert.equal(sent.length, 0);
 
-    slider.trigger("pointerdown", { button: 0, pointerId: 1, clientX: 50, altKey: true });
+    // Option/Alt-click and double-click both reset to the default.
+    dial.trigger("pointerdown", { button: 0, pointerId: 1, clientY: 50, altKey: true });
+    assertGesture(Math.sqrt(0.75) * 80 - 80);
+    updateFromHost(-40);
+    dial.trigger("dblclick");
     assertGesture(Math.sqrt(0.75) * 80 - 80);
 
+    // Vertical drag: up = more. Shift = 10x finer. 20 px up with Shift = +0.01.
     updateFromHost(-40);
-    slider.trigger("pointerdown", { button: 0, pointerId: 2, clientX: 50 });
-    slider.trigger("pointermove", { pointerId: 2, clientX: 70, shiftKey: true });
-    slider.trigger("pointercancel", { pointerId: 2 });
-    slider.trigger("lostpointercapture", { pointerId: 2 });
+    dial.trigger("pointerdown", { button: 0, pointerId: 2, clientY: 50 });
+    dial.trigger("pointermove", { pointerId: 2, clientY: 30, clientX: 400, shiftKey: true });
+    dial.trigger("pointercancel", { pointerId: 2 });
+    dial.trigger("lostpointercapture", { pointerId: 2 });
     assertGesture(Math.sqrt(0.26) * 80 - 80);
 
+    // 20 px up without Shift = +0.1. Horizontal movement is ignored.
     updateFromHost(-40);
-    slider.trigger("pointerdown", { button: 0, pointerId: 3, clientX: 50 });
-    slider.trigger("pointermove", { pointerId: 3, clientX: 70, shiftKey: false });
-    slider.trigger("pointerup", { pointerId: 3 });
+    dial.trigger("pointerdown", { button: 0, pointerId: 3, clientY: 50, clientX: 0 });
+    dial.trigger("pointermove", { pointerId: 3, clientY: 50, clientX: 300, shiftKey: false });
+    assert.equal(sent.length, 0);
+    dial.trigger("pointermove", { pointerId: 3, clientY: 30, clientX: 300, shiftKey: false });
+    dial.trigger("pointerup", { pointerId: 3 });
     assertGesture(Math.sqrt(0.35) * 80 - 80);
 
-    slider.valueAsNumber = 0.49;
-    slider.trigger("input");
-    assertGesture(-24);
+    // Dragging down past the bottom clamps at the minimum, far outside the knob.
+    updateFromHost(-40);
+    dial.trigger("pointerdown", { button: 0, pointerId: 4, clientY: 50 });
+    dial.trigger("pointermove", { pointerId: 4, clientY: 5000 });
+    dial.trigger("pointerup", { pointerId: 4 });
+    assertGesture(-80);
+
+    // Keyboard: arrow up = +0.01.
+    updateFromHost(-40);
+    dial.trigger("keydown", { key: "ArrowUp" });
+    assertGesture(Math.sqrt(0.26) * 80 - 80);
   } finally {
     delete globalThis.document;
     delete globalThis.window;
