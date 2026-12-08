@@ -1,0 +1,75 @@
+# v1 behaviour checklist
+
+Status: **draft for review** by `stevebriggs-tech` and `thegdyne`. Once merged, this is what v1 must do. Agents build what it covers without asking per control (#7).
+
+v1 matches the reference pedal's behaviour, described from its public user manual and MIDI manual (printed page numbers in brackets; "MIDI" = MIDI manual). Original DSP, name, art and layout only (spec rule 15). It follows the design principles (#11) and the building-blocks storyboard (#12).
+
+## Scope guard
+
+- v1 = behave like the pedal. A v1 item passes when it does what the manual describes, judged by ear against public recordings. It does not need to beat the pedal.
+- **New ideas go on the post-v1 list**, unless both contributors agree in a PR that they are needed to match the pedal.
+- Research (#8, #10, #13) serves v1 only as far as picking the simplest design that matches. Anything beyond that is post-v1.
+
+## Clock
+
+- [ ] One central clock is the only timing source; delay, reverb, slip, looper and ramping all read it (#8, #11).
+- [ ] **v1 runs free, like a standalone pedal.** No host tempo sync and no bar-locked looping in v1 (#8, `thegdyne` 2026-12-08). The clock interface leaves room for a host tempo source later.
+- [ ] Time is counted in samples. Output does not depend on block size (rules 4, 6).
+- [ ] Clock has 11 steps: 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64 kHz equivalent (MIDI p. 8), so steps are octaves and fifths.
+- [ ] Clock moves both channels together: half Clock = half speed, lower pitch, longer time, for delay, reverb, slip and loop (pp. 18-19).
+- [ ] Lower Clock adds downsampling grit and aliasing on purpose (p. 19).
+- [ ] Smooth option: continuous Clock sweep instead of steps (pp. 20-21).
+- [ ] Overdubbed material keeps its position when Clock moves (p. 30).
+- [ ] Engine: light shared-ratio read/write heads first; a true variable-rate engine only if listening shows it is needed (#8, #12).
+
+## Wet channel
+
+- [ ] **Reverb** (pp. 24-25): Time sets decay and size together. Modify goes from separate taps (min) to smeared reverb (max). Tail follows Clock. Only the pedal's controls; simplest design that sounds right (#10, #13).
+- [ ] **Delay** (pp. 24-25): Time sets delay time. Changing Time does **not** pitch-bend existing echoes (crossfade, rule 7). Modify = feedback; at max, repeats sustain stably without running away (rule 8). Tone = hi-cut option (p. 15).
+- [ ] **Slip** (pp. 26-27): continuously samples the input and replays it. Time = sample size (short = pitch shift, long = trailing phrases). Modify = playback speed and direction in semitone steps.
+- [ ] **Freeze** (pp. 22-23): holds and repeats the current wet sound (pad in reverb, looping echo in delay, repeating tone in slip). Automatable parameter.
+
+## Loop channel
+
+- [ ] **Always listening** (pp. 28-29): while the looper is off it keeps capturing the wet output; turning it on plays what just happened.
+- [ ] States: capturing, playing, overdubbing. Overdub records the **dry** input only (pp. 29, 31). Loop on, overdub and clear are automatable parameters (rule 11).
+- [ ] Loop length comes from Clock: a fixed clock-sample window (about 64,000 clock samples, so ~1 s at 64 kHz to ~32 s at 2 kHz; inferred in #8). Length option: half or full (p. 17).
+- [ ] No clicks at loop boundaries or grain wraps (crossfade).
+- [ ] **Env** (pp. 32-33): Length = slice size; Modify = sensitivity; repeats the current slice while sound is detected.
+- [ ] **Tape** (pp. 32-33): Length shortens the loop; Modify = speed and direction, 0.5x / 1x / 2x / 4x forward or reverse (MIDI p. 8). Pitch follows speed.
+- [ ] **Stretch** (pp. 34-35): Length = slice size; Modify = stretch none / 1.5x / 2x / 4x / stalled, forward or reverse, without pitch change. Granular first is fine (#12); latency reported if any (rule 10).
+
+## Routing, mix, stereo
+
+- [ ] Three routings when both channels are on: wet on input only; input plus loop into wet; loop only into wet (pp. 40-41).
+- [ ] Mix (dry vs effect) and Level Balance (loop vs wet) (pp. 14-17).
+- [ ] Spread off keeps the input's stereo image. Spread on, per mode: reverb taps scattered, delay ping-pong, slip smooth pan, Env pans above threshold, Tape forward right / reverse left, Stretch slow pan. Stereo width sets how far (pp. 36-39).
+- [ ] Mono in to stereo out (spec bus layouts).
+- [ ] Input trim with meter; no setting exceeds 0 dBFS (rules 8, 12).
+
+## Decide in review
+
+Pedal behaviours not yet sorted into v1 or post-v1. Proposed default in brackets; change it in this PR.
+
+- Ramping modulator on Clock, Mix, Time, Modify, Length (pp. 46-47) [v1, Clock and Mix only]
+- Classic mode (bendy delay, ringing reverb, aliased slip, degrading loops) (p. 42) [post-v1]
+- Fade (overdubs decay), Direct micro-loop, Trails, Dry kill, No dub (pp. 14-17) [v1, they are small switches]
+- Internal channel sync: loop length follows wet Time or the reverse (p. 17) [post-v1]
+
+## Hardware-only, replaced by host features
+
+Footswitch hold and latch timing, 122 preset slots (host presets instead), true bypass (host bypass), MIDI channel, CV and expression, tap tempo.
+
+## Post-v1
+
+- **Host sync milestone** on the same central clock: Sync/Free switch, note-value delay times (DAW set, 1/64 to bars, straight, dotted, triplet), bar-locked looping, tempo-change behaviour, what Clock does while synced (#8, #12).
+- Reverb A/B wash studies, musical-sophistication benchmarks, extra reverb controls (damping, modulation, degradation, placement) (#10, #13).
+- Surround, binaural and Ambisonics outputs (#10).
+- MIDI note synth mode; would need a new AU type and plugin identity (#7, #12).
+- Higher-quality Stretch (WSOLA, phase vocoder) if granular falls short.
+- Saving loop audio with the project (rule 13).
+- Our own ideas.
+
+## Spec changes in this PR
+
+`docs/SPEC.md`: rule 6 notes v1 free-runs; milestone 2 delay is free, not host-synced; milestone 3 loop length comes from Clock, not host bars; new milestone 6 for host sync.

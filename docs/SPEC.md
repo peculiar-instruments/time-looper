@@ -117,7 +117,7 @@ Chosen at milestone 1. Changing any of these later breaks saved Live Sets and Lo
 3. **Realtime rules in `processBlock`:** no allocation, no locks, no file or network IO, no logging. `ScopedNoDenormals` at the top. Allocate every buffer in `prepareToPlay` for the maximum loop length (rule 9) and block size. Mark realtime functions `[[clang::nonblocking]]` so RealtimeSanitizer checks them.
 4. **Any block size, any sample rate.** Smoothing and tempo-derived values are computed per sample, not per block, so output does not depend on block size.
 5. **Smooth every continuous parameter** (about 20 ms) to avoid zipper noise.
-6. **Tempo through `Transport`.** The processor fills `Transport` from the playhead every block; the DSP only sees `Transport`. Synced times follow the host tempo, including tempo changes. When the transport is stopped, use the last known BPM and free-run from there.
+6. **Tempo through `Transport`.** The processor fills `Transport` from the playhead every block; the DSP only sees `Transport`. v1 free-runs on its own clock; host tempo sync arrives in milestone 6. Synced times follow the host tempo, including tempo changes. When the transport is stopped, use the last known BPM and free-run from there.
 7. **Tempo change on a running delay:** crossfade to the new time (no pitch glide). Slip mode is where pitch artefacts are intentional.
 8. **Feedback is bounded.** Soft-clip inside every feedback path so no setting can exceed 0 dBFS or run away.
 9. **Maximum loop length: 60 s** at up to 96 kHz stereo (about 46 MB RAM per instance).
@@ -151,7 +151,7 @@ When something sounds wrong, give Claude Code a reference ("like this WAV", idea
 
 ## The plugin
 
-Our interpretation of the MOOD MkII, refined by ear as we go.
+Our interpretation of the MOOD MkII, refined by ear as we go. The v1 behaviour list is [BEHAVIOUR.md](BEHAVIOUR.md); where it and this section differ, it wins.
 
 | Section | Function |
 |---|---|
@@ -170,10 +170,11 @@ Each one ends with a plugin that loads in Live and Logic and passes CI.
 |---|---|---|
 | 0 | Setup | Getting started steps 1 to 5 done: example plugin builds locally, loads in Live, CI green |
 | 1 | Template and GUI shell | Builds universal VST3 and AU in CI, fixed identifiers chosen, loads in Live and Logic, WebView GUI shows one knob (built from the runtime parameter list) controlling output gain, automatable, state with schema version saves with the project |
-| 2 | Wet channel | Delay synced to host tempo (1/16 to 1 bar) with feedback, tone and bounded feedback; then Reverb; then Slip. Delay time error under 1 sample at 44.1, 48 and 96 kHz |
-| 3 | Looper core | Record, play, overdub and clear as host parameters, loop length quantised to host bars, max 60 s. No clicks at loop boundaries (crossfade) |
+| 2 | Wet channel | Central free-running clock; Delay (free time, feedback, tone, bounded feedback); then Reverb; then Slip; then Freeze, per [BEHAVIOUR.md](BEHAVIOUR.md). Delay time error under 1 sample at 44.1, 48 and 96 kHz |
+| 3 | Looper core | Always-listening capture, play, overdub and clear as host parameters, loop length from Clock (half or full), max 60 s. No clicks at loop boundaries (crossfade) |
 | 4 | Looper modes | Tape (varispeed and reverse), Env, then Stretch. Stretch is the hardest; accept a simple granular version first. Latency reported if needed |
 | 5 | Routing and finish | Three routing modes, modify controls, final GUI design, factory presets as host presets |
+| 6 | Host sync (post-v1) | Sync/Free switch, note-value delay times, bar-locked looping, tempo-change behaviour, on the same central clock |
 
 ## Open questions
 
