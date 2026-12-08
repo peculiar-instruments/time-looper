@@ -1,6 +1,8 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include "params/Params.h"
+#include <algorithm>
+#include <limits>
 #include <locale>
 #include <sstream>
 
@@ -10,34 +12,104 @@ constexpr auto stateType = "TimeLooperState";
 constexpr auto schemaKey = "schemaVersion";
 constexpr int schemaVersion = 1;
 
+struct ParameterBounds
+{
+    const char* id;
+    float minimum;
+    float maximum;
+};
+
+constexpr auto parameterBounds = [] {
+    std::array<ParameterBounds, params::floats.size() + params::stepped.size() + params::bools.size()> bounds {};
+    std::size_t i = 0;
+    for (const auto* p : params::floats)
+        bounds[i++] = { p->id, p->minimum, p->maximum };
+    for (const auto* p : params::stepped)
+        bounds[i++] = { p->id, 0.0f, static_cast<float> (p->count - 1) };
+    for (const auto* p : params::bools)
+        bounds[i++] = { p->id, 0.0f, 1.0f };
+    return bounds;
+}();
+
 bool isValidState (const juce::XmlElement& xml)
 {
     if (!xml.hasTagName (stateType) || xml.getStringAttribute (schemaKey) != juce::String (schemaVersion))
         return false;
 
-    const auto* gain = xml.getFirstChildElement();
-    if (gain == nullptr || gain->getNextElement() != nullptr || !gain->hasTagName ("PARAM")
-        || gain->getStringAttribute ("id") != params::outputGain.id)
-        return false;
+    // Every child must be a known parameter, at most once, with a finite in-range value.
+    // Parameters missing from older states keep their current values.
+    // Reject the entire snapshot on bad input so the current parameters remain intact.
+    std::array<bool, parameterBounds.size()> seen {};
+    int count = 0;
+    for (const auto* child : xml.getChildIterator())
+    {
+        if (!child->hasTagName ("PARAM"))
+            return false;
 
-    // Reject the entire snapshot on bad input so the current parameter remains intact.
-    // A classic-locale stream rejects non-finite spellings and overflow before DSP sees them.
-    std::istringstream value (gain->getStringAttribute ("value").toStdString());
-    value.imbue (std::locale::classic());
-    float gainDb = 0.0f;
-    return (value >> std::noskipws >> gainDb) && value.eof()
-        && gainDb >= params::outputGain.minimum && gainDb <= params::outputGain.maximum;
+        const auto id = child->getStringAttribute ("id");
+        const auto* match = std::find_if (parameterBounds.begin(), parameterBounds.end(),
+                                          [&] (const auto& bounds) { return id == bounds.id; });
+        if (match == parameterBounds.end())
+            return false;
+
+        auto& wasSeen = seen[static_cast<std::size_t> (match - parameterBounds.begin())];
+        if (wasSeen)
+            return false;
+        wasSeen = true;
+
+        // A classic-locale stream rejects non-finite spellings and overflow before DSP sees them.
+        std::istringstream value (child->getStringAttribute ("value").toStdString());
+        value.imbue (std::locale::classic());
+        float number = 0.0f;
+        if (!((value >> std::noskipws >> number) && value.eof() && number >= match->minimum && number <= match->maximum))
+            return false;
+        ++count;
+    }
+    return count > 0;
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout makeParameterLayout()
 {
-    const auto& gain = params::outputGain;
     juce::AudioProcessorValueTreeState::ParameterLayout layout;
-    layout.add (std::make_unique<juce::AudioParameterFloat>(
-        juce::ParameterID { gain.id, gain.versionHint }, gain.name,
-        juce::NormalisableRange<float> { gain.minimum, gain.maximum, 0.0f, gain.skew },
-        gain.defaultValue, juce::AudioParameterFloatAttributes{}.withLabel (gain.unit)));
+    for (const auto* p : params::floats)
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { p->id, p->versionHint }, p->name,
+            juce::NormalisableRange<float> { p->minimum, p->maximum, 0.0f, p->skew },
+            p->defaultValue, juce::AudioParameterFloatAttributes {}.withLabel (p->unit)));
+
+    // Stepped knobs are floats with whole-number steps, so the WebView knob drives them;
+    // their text is the step name.
+    for (const auto* p : params::stepped)
+    {
+        const auto* stepped = p;
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { p->id, p->versionHint }, p->name,
+            juce::NormalisableRange<float> { 0.0f, static_cast<float> (p->count - 1), 1.0f },
+            static_cast<float> (p->defaultIndex),
+            juce::AudioParameterFloatAttributes {}
+                .withStringFromValueFunction ([stepped] (float value, int) {
+                    const auto index = juce::jlimit (0, stepped->count - 1, juce::roundToInt (value));
+                    return juce::String (stepped->labels[static_cast<std::size_t> (index)]);
+                })
+                .withValueFromStringFunction ([stepped] (const juce::String& text) {
+                    for (int i = 0; i < stepped->count; ++i)
+                        if (text.trim().equalsIgnoreCase (stepped->labels[static_cast<std::size_t> (i)]))
+                            return static_cast<float> (i);
+                    return text.getFloatValue();
+                })));
+    }
+
+    for (const auto* p : params::bools)
+        layout.add (std::make_unique<juce::AudioParameterBool> (
+            juce::ParameterID { p->id, p->versionHint }, p->name, p->defaultValue));
     return layout;
+}
+
+const std::atomic<float>& raw (juce::AudioProcessorValueTreeState& state, const char* id)
+{
+    auto* value = state.getRawParameterValue (id);
+    jassert (value != nullptr);
+    return *value;
 }
 }
 
@@ -46,7 +118,17 @@ PluginProcessor::PluginProcessor()
                           .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       parameters (*this, nullptr, stateType, makeParameterLayout()),
-      outputGainDb (*parameters.getRawParameterValue (params::outputGain.id))
+      outputGainDb (raw (parameters, params::outputGain.id)),
+      mixPercent (raw (parameters, params::mix.id)),
+      clockStep (raw (parameters, params::clock.id)),
+      wetModeIndex (raw (parameters, params::wetMode.id)),
+      wetTimePercent (raw (parameters, params::wetTime.id)),
+      wetModifyPercent (raw (parameters, params::wetModify.id)),
+      wetFreezeFlag (raw (parameters, params::wetFreeze.id)),
+      routingIndex (raw (parameters, params::routing.id)),
+      loopOnFlag (raw (parameters, params::loopOn.id)),
+      loopLengthPercent (raw (parameters, params::loopLength.id)),
+      loopSpeedIndex (raw (parameters, params::loopSpeed.id))
 {
 }
 
@@ -86,7 +168,8 @@ bool PluginProcessor::isMidiEffect() const
 
 double PluginProcessor::getTailLengthSeconds() const
 {
-    return 0.0;
+    // The loop plays and frozen sound holds with no input, so the host must keep calling us.
+    return std::numeric_limits<double>::infinity();
 }
 
 int PluginProcessor::getNumPrograms()
@@ -118,9 +201,50 @@ void PluginProcessor::changeProgramName (int index, const juce::String& newName)
 }
 
 //==============================================================================
+namespace
+{
+float load (const std::atomic<float>& value) noexcept
+{
+    return value.load (std::memory_order_relaxed);
+}
+
+int loadIndex (const std::atomic<float>& value) noexcept
+{
+    return static_cast<int> (std::lround (load (value)));
+}
+}
+
+timelooper::Settings PluginProcessor::readSettings() const noexcept
+{
+    timelooper::Settings settings;
+    settings.wetMode = loadIndex (wetModeIndex) == 1 ? timelooper::WetMode::delay : timelooper::WetMode::reverb;
+    settings.wetTime = load (wetTimePercent) / 100.0f;
+    settings.wetModify = load (wetModifyPercent) / 100.0f;
+    settings.wetFreeze = load (wetFreezeFlag) > 0.5f;
+    const auto route = loadIndex (routingIndex);
+    settings.routing = route == 1 ? timelooper::Routing::loop : route == 2 ? timelooper::Routing::both : timelooper::Routing::input;
+    settings.loopOn = load (loopOnFlag) > 0.5f;
+    settings.loopLength = load (loopLengthPercent) / 100.0f;
+    settings.loopSpeed = loadIndex (loopSpeedIndex);
+    return settings;
+}
+
+float PluginProcessor::mixTarget() const noexcept
+{
+    return juce::jlimit (0.0f, 1.0f, load (mixPercent) / 100.0f);
+}
+
 void PluginProcessor::prepareToPlay (double sampleRate, int)
 {
-    outputGain.prepare (sampleRate, outputGainDb.load (std::memory_order_relaxed));
+    // Nothing is allocated here: every buffer is sized in ticks and was allocated in the
+    // constructor, independent of the host rate.
+    clock.prepare (sampleRate);
+    capsule.set (readSettings());
+    capsule.reset();
+    heldLeft = heldRight = 0.0f;
+    mixNow = mixTarget();
+    mixStep = static_cast<float> (1.0 / (0.020 * sampleRate));
+    outputGain.prepare (sampleRate, load (outputGainDb));
 }
 
 void PluginProcessor::releaseResources() {}
@@ -140,10 +264,44 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
 #endif
 {
     juce::ScopedNoDenormals noDenormals;
-    outputGain.process (buffer.getReadPointer (0),
-                        buffer.getReadPointer (getTotalNumInputChannels() - 1),
-                        buffer.getWritePointer (0), buffer.getWritePointer (1),
-                        buffer.getNumSamples(), outputGainDb.load (std::memory_order_relaxed));
+    capsule.set (readSettings());
+    clock.setTickRate (timelooper::clockStepHz (loadIndex (clockStep)));
+    const auto target = mixTarget();
+
+    const auto samples = buffer.getNumSamples();
+    const auto* inLeft = buffer.getReadPointer (0);
+    const auto* inRight = buffer.getReadPointer (getTotalNumInputChannels() - 1);
+    auto* outLeft = buffer.getWritePointer (0);
+    auto* outRight = buffer.getWritePointer (1);
+
+    auto mixAngle = mixNow * juce::MathConstants<float>::halfPi;
+    auto dryGain = std::cos (mixAngle);
+    auto wetGain = std::sin (mixAngle);
+
+    for (int i = 0; i < samples; ++i)
+    {
+        const auto left = inLeft[i];
+        const auto right = inRight[i];
+
+        // Sample-and-hold in and out of the tick domain, no filters: the input is held
+        // for every tick that falls in this sample, and the output holds the last tick.
+        for (auto due = clock.advance(); due > 0; --due)
+            capsule.tick (left, right, heldLeft, heldRight);
+
+        if (mixNow < target || mixNow > target)
+        {
+            mixNow = mixNow < target ? std::min (target, mixNow + mixStep) : std::max (target, mixNow - mixStep);
+            mixAngle = mixNow * juce::MathConstants<float>::halfPi;
+            dryGain = std::cos (mixAngle);
+            wetGain = std::sin (mixAngle);
+        }
+
+        // The dry signal never enters the tick domain: zero latency.
+        outLeft[i] = dryGain * left + wetGain * heldLeft;
+        outRight[i] = dryGain * right + wetGain * heldRight;
+    }
+
+    outputGain.process (outLeft, outRight, outLeft, outRight, samples, load (outputGainDb));
 }
 
 void PluginProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)

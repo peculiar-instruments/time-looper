@@ -9,10 +9,11 @@ body { margin: 0; }
 
 main {
   min-height: 100vh;
+  box-sizing: border-box;
+  padding: 14px 18px;
   display: grid;
-  align-content: center;
-  justify-items: center;
-  gap: 22px;
+  align-content: start;
+  gap: 10px;
 }
 
 h1 {
@@ -21,22 +22,53 @@ h1 {
   letter-spacing: .06em;
 }
 
-#controls {
+.badge {
+  margin-left: 8px;
+  padding: 2px 6px;
+  border: 1px solid #ffc46b;
+  border-radius: 4px;
+  color: #ffc46b;
+  font-size: 11px;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  vertical-align: middle;
+}
+
+.panel {
+  display: grid;
+  grid-template-columns: 70px 1fr;
+  align-items: center;
+  padding: 8px 12px;
+  border: 1px solid #2c3a46;
+  border-radius: 8px;
+}
+
+h2 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: #9aa6b0;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+}
+
+.controls {
   display: flex;
-  gap: 24px;
+  gap: 18px;
+  align-items: center;
 }
 
 .control {
   display: grid;
   gap: 8px;
   justify-items: center;
-  font-size: 14px;
+  font-size: 13px;
 }
 
 .dial {
   position: relative;
-  width: 86px;
-  height: 86px;
+  width: 58px;
+  height: 58px;
   border: 1px solid #71808d;
   border-radius: 50%;
   background: #26333e;
@@ -55,16 +87,16 @@ h1 {
 
 .dial::before {
   position: absolute;
-  inset: 8px;
+  inset: 5px;
   content: "";
   transform: rotate(var(--angle, 135deg));
-  background: linear-gradient(#a9e6bc, #a9e6bc) top center / 3px 17px no-repeat;
+  background: linear-gradient(#a9e6bc, #a9e6bc) top center / 3px 13px no-repeat;
 }
 
 .rotary-value, .rotary-entry {
   box-sizing: border-box;
-  width: 100px;
-  padding: 4px;
+  width: 84px;
+  padding: 2px;
   border: 1px solid transparent;
   border-radius: 4px;
   background: transparent;
@@ -77,3 +109,20 @@ h1 {
 .rotary-value { cursor: text; }
 .rotary-entry { border-color: #71808d; }
 .rotary-entry[aria-invalid="true"] { border-color: #ff907f; }
+
+.toggle {
+  min-width: 76px;
+  padding: 10px 12px;
+  border: 1px solid #71808d;
+  border-radius: 6px;
+  background: #26333e;
+  color: #f1f2e9;
+  font: inherit;
+  cursor: pointer;
+}
+
+.toggle[aria-pressed="true"] {
+  border-color: #ffc46b;
+  background: #5a4320;
+  color: #ffe1ad;
+}
