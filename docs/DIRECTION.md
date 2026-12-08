@@ -63,7 +63,7 @@ In v1 the split is just a clean folder boundary, `source/engine/` and `source/ca
 2. Shared audio memory: preallocated delay, reverb and loop buffers, addressed in ticks
 3. Wet channel: Delay, then Reverb, then Slip, then Freeze
 4. Loop channel: always-listening micro-looper with Tape, then Stretch and Env
-5. Ramping (a slow modulator on Clock and Mix in v1, on host samples)
+5. Ramping (a slow modulator on Clock and Mix in v1, on host samples, with the Sweep switch: knob setting is the top or the bottom of the bounce)
 6. Routing, mix and stereo
 7. Parameters, state and presets
 8. WebView GUI
