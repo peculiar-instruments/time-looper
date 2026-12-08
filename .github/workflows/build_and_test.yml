@@ -126,7 +126,20 @@ jobs:
 
       - name: Test & Benchmarks
         working-directory: ${{ env.BUILD_DIR }}
+        env:
+          # The behaviour suite also writes short listening WAVs of a standard phrase per mode here.
+          TL_RENDER_DIR: ${{ github.workspace }}/listening-renders
         run: ctest --verbose --output-on-failure
+
+      # Listen to these before approving a sound change. Kept even when a test fails.
+      - name: Upload listening renders
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: listening-renders
+          path: listening-renders/*.wav
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Read in .env from CMake # see GitHubENV.cmake
         run: |

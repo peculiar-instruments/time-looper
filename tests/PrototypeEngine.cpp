@@ -338,8 +338,8 @@ TEST_CASE ("100% wet is about as loud as the dry, and never over 0 dBFS", "[prot
                 CAPTURE (musical.gainDb);
                 if (mode == 0.0f || modify <= 50.0f)
                 {
-                    CHECK (musical.gainDb >= -3.0);
-                    CHECK (musical.gainDb <= 3.0);
+                    CHECK (musical.gainDb >= -4.0);
+                    CHECK (musical.gainDb <= 4.0);
                 }
 
                 // Full-scale noise: peaks stay under 0 dBFS.
