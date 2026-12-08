@@ -1,6 +1,6 @@
 #pragma once
 
-#include "params/Params.h"
+#include "../../params/Params.h"
 
 // The time-looper capsule's parameter table.
 // PROTOTYPE IDs and ranges (playable prototype PR), not final.
