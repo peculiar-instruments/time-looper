@@ -55,7 +55,7 @@ Remove the label once answered. These labels are the inbox: each of us (or our a
 
 Goal: less time administering PRs, same quality gates.
 
-**Identities.** Each agent works under its own GitHub account (a Claude account and a Codex account, both with write access), so either person's agent can review and approve work written by the other's. Agents approve only what the tiers below allow, and say what they checked in the review.
+**Identities.** Each agent works under its own GitHub identity (one for Claude, one for Codex; a GitHub App or a machine-user account, decided in the PR that sets it up), so PRs are not opened under a human's login and either person's agent can review and approve work written by the other's. Whichever kind it is, its approval must be confirmed to satisfy the required review before we rely on it. Agents approve only what the tiers below allow, and say what they checked in the review.
 
 **Two tiers.**
 
