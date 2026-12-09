@@ -29,6 +29,10 @@
 }
 
 html, body { margin: 0; height: 100%; overflow: hidden; background: #2a160b; }
+/* An instrument panel, not a document: no text to select, so a firm trackpad press
+   (macOS Force Click) has nothing to Look Up. The knob's typed-value box still selects. */
+html { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+input { user-select: text; -webkit-user-select: text; }
 /* Ramping and the prototype Tuning panel share the bottom row. */
 .lower { display: grid; grid-template-columns: auto 1fr; gap: 14px; }
 .lower > .panel:only-child { justify-self: start; }

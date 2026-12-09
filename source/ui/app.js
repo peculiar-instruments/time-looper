@@ -4,6 +4,12 @@ import { createSwitchControl } from "./switch.js";
 import { createToggleControl } from "./toggle.js";
 import { createLoopDisplay } from "./display.js";
 
+// macOS Force Click (pressing a trackpad down firmly, easy to do while holding Overdub)
+// would open Look Up on whatever is under the pointer. Cancel it as it begins; the press
+// itself still reaches the control as a normal pointer press.
+for (const type of ["webkitmouseforcewillbegin", "webkitmouseforcedown"])
+  document.addEventListener(type, event => event.preventDefault(), { capture: true });
+
 // Which panel each control sits in. Anything unknown lands in the Clock column.
 const panels = {
   proto_wet_mode: "wet", proto_wet_time: "wet", proto_wet_modify: "wet", proto_wet_on: "wet", proto_wet_freeze: "wet",
