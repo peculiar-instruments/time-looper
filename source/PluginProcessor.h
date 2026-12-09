@@ -38,6 +38,10 @@ public:
     void getStateInformation (juce::MemoryBlock& destData) override;
     void setStateInformation (const void* data, int sizeInBytes) override;
 
+    // What a knob currently sets, in real units ("375 ms", "Fwd +7 st"), for the UI.
+    // Empty for parameters the capsule does not describe. Message thread.
+    juce::String describeParameter (const juce::String& id) const;
+
 private:
     // Current value of a capsule or engine parameter, read lock-free on any thread.
     float value (const void* parameter) const noexcept;

@@ -41,7 +41,6 @@ public:
 
     // One Modify knob, read by the loop mode (pedal pp. 32-35). Tape and Stretch split the
     // knob into equal zones, left to right; Env reads it as sensitivity.
-    // The UI shows the same zone names (source/ui/loopModify.js): keep the two in step.
 
     // Tape speeds, left to right: reverse fastest ... forward fastest.
     static constexpr std::array<float, 8> speeds { -4.0f, -2.0f, -1.0f, -0.5f, 0.5f, 1.0f, 2.0f, 4.0f };
@@ -49,6 +48,20 @@ public:
     // Stretch, left to right: reverse none ... stalled at noon ... forward none.
     // Value = grain start movement per tick (1 = no stretch, 0 = stalled, negative = reverse).
     static constexpr std::array<float, 9> stretchRates { -1.0f, -1.0f / 1.5f, -0.5f, -0.25f, 0.0f, 0.25f, 0.5f, 1.0f / 1.5f, 1.0f };
+
+    // Names of the Tape and Stretch zones, for the UI readout.
+    static constexpr std::array<const char*, 8> speedNames { "Rev 4x", "Rev 2x", "Rev 1x", "Rev 0.5x", "0.5x", "1x", "2x", "4x" };
+    static constexpr std::array<const char*, 9> stretchNames { "Rev none", "Rev 1.5x", "Rev 2x", "Rev 4x", "Stalled", "4x", "2x", "1.5x", "None" };
+
+    // Loop length in ticks for a Length position 0..1 (Tape), and the slice it gives
+    // Stretch and Env.
+    static int lengthFor (float lengthAmount) noexcept
+    {
+        const auto shaped = lengthAmount * lengthAmount;
+        return std::clamp (static_cast<int> (static_cast<float> (minimumTicks) + shaped * static_cast<float> (bufferTicks - minimumTicks)),
+                           minimumTicks, bufferTicks);
+    }
+    static int sliceFor (int lengthTicks) noexcept { return std::clamp (lengthTicks / 4, minimumTicks, maximumSliceTicks); }
 
     // Which zone of `count` equal zones a Modify position 0..1 is in.
     static int zone (float modify, int count) noexcept
@@ -85,10 +98,8 @@ public:
         speed = speeds[static_cast<std::size_t> (zone (modify, static_cast<int> (speeds.size())))];
         stretchRate = stretchRates[static_cast<std::size_t> (zone (modify, static_cast<int> (stretchRates.size())))];
         const auto sensitivity = modify;
-        const auto shaped = lengthAmount * lengthAmount;
-        length = std::clamp (static_cast<int> (static_cast<float> (minimumTicks) + shaped * static_cast<float> (bufferTicks - minimumTicks)),
-                             minimumTicks, bufferTicks);
-        sliceTicks = std::clamp (length / 4, minimumTicks, maximumSliceTicks);
+        length = lengthFor (lengthAmount);
+        sliceTicks = sliceFor (length);
         const auto open = 1.0f - std::clamp (sensitivity, 0.0f, 1.0f);
         threshold = 0.002f + 0.3f * open * open;
         requestedMode = mode;

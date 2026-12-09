@@ -224,13 +224,3 @@ test("three-way switch selects a position, steps on lever click, and follows the
     delete globalThis.window;
   }
 });
-
-test("loop Modify readout follows the loop mode", async () => {
-  const { loopModifyText } = await importSource("../source/ui/loopModify.js");
-  assert.equal(loopModifyText(0, 0.69), "Tape 1x");
-  assert.equal(loopModifyText(0, 0), "Tape Rev 4x");
-  assert.equal(loopModifyText(0, 1), "Tape 4x");
-  assert.equal(loopModifyText(1, 0.5), "Stretch Stalled");
-  assert.equal(loopModifyText(1, 1), "Stretch None");
-  assert.equal(loopModifyText(2, 0.42), "Sens 42%");
-});

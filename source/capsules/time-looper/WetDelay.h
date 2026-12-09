@@ -27,10 +27,16 @@ public:
     void startClear() noexcept { clearing.start(); }
     bool clearStep() noexcept { return clearing.step (left, right); }
 
-    void set (float time, float modify, bool freezeOn) noexcept
+    // Delay length in ticks for a Time position 0..1 (also used for the UI readout).
+    static int ticksFor (float time) noexcept
     {
         const auto shaped = time * time;
-        target = minimumTicks + static_cast<int> (shaped * static_cast<float> (maximumTicks - minimumTicks));
+        return minimumTicks + static_cast<int> (shaped * static_cast<float> (maximumTicks - minimumTicks));
+    }
+
+    void set (float time, float modify, bool freezeOn) noexcept
+    {
+        target = ticksFor (time);
         feedback = modify;
         frozen = freezeOn;
     }

@@ -50,9 +50,21 @@ public:
         return reverse ? -magnitude : magnitude;
     }
 
+    // Window length in ticks for a Time position 0..1.
+    static float windowFor (float time) noexcept
+    {
+        return static_cast<float> (minimumWindow) + time * time * static_cast<float> (maximumWindow - minimumWindow);
+    }
+
+    // Semitones (-12..+12) for a Modify position, as speedFor plays it.
+    static int semitonesFor (float modify) noexcept
+    {
+        return static_cast<int> (std::lround (12.0f * std::log2 (std::abs (speedFor (modify)))));
+    }
+
     void set (float time, float modify, bool freezeOn) noexcept
     {
-        targetWindow = static_cast<float> (minimumWindow) + time * time * static_cast<float> (maximumWindow - minimumWindow);
+        targetWindow = windowFor (time);
         speed = speedFor (modify);
         frozen = freezeOn;
     }

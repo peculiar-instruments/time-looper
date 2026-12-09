@@ -61,10 +61,21 @@ public:
                               inLine[0], inLine[1], inLine[2], inLine[3]);
     }
 
+    // Size (longest line, in ticks) and per-pass decay for a Time position 0..1.
+    static float sizeFor (float time) noexcept { return static_cast<float> (minimumSize) + time * time * static_cast<float> (maximumSize - minimumSize); }
+    static float decayFor (float time) noexcept { return 0.3f + 0.56f * time; }
+
+    // Rough RT60 in ticks (time to fall 60 dB), from the longest line and its decay per
+    // pass. Ignores the diffusers, so it is an estimate for the UI readout only.
+    static double decayTicksFor (float time) noexcept
+    {
+        return static_cast<double> (sizeFor (time)) * std::log (0.001) / std::log (static_cast<double> (decayFor (time)));
+    }
+
     void set (float time, float modify, bool freezeOn) noexcept
     {
-        targetSize = static_cast<float> (minimumSize) + time * time * static_cast<float> (maximumSize - minimumSize);
-        decay = 0.3f + 0.56f * time;
+        targetSize = sizeFor (time);
+        decay = decayFor (time);
         smear = 0.72f * modify;
         // A longer decay piles up more energy, so turn the output down to keep the level
         // about the same at every Time (1 at the middle setting).

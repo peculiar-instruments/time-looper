@@ -13,8 +13,9 @@ export const fineFactor = 10;
 // - arrow keys, Page Up/Down, Home/End when focused; Shift + arrows = fine
 // - double-click the value text to type a value
 //
-// `format`, if given, turns the knob position (0..1) into its readout, for a knob whose
-// meaning depends on another control; call control.refresh() when that control moves.
+// `format`, if given, turns the knob position (0..1) into its readout, or a promise of it
+// (the plugin describes the knob in real units). An empty result falls back to the
+// plain readout. Call control.refresh() when a control it depends on moves.
 //
 // The knob is a plain element with role="slider". There is no native <input type="range">
 // underneath, so the browser's own slider handling can't fight the drag.
@@ -47,8 +48,9 @@ export function createRotaryControl(id, state, defaultNormalised, valueLabels = 
   let ready = false;
   const stepCount = valueLabels.length > 1 ? valueLabels.length - 1 : 0;
 
+  let formatTicket = 0;
+
   function displayText(normalised) {
-    if (format) return format(normalised);
     if (stepCount) return valueLabels[Math.round(normalised * stepCount)];
     const { label } = state.properties;
     return `${state.getScaledValue().toFixed(1)} ${label}`.trim();
@@ -68,10 +70,23 @@ export function createRotaryControl(id, state, defaultNormalised, valueLabels = 
     dial.removeAttribute("aria-disabled");
     dial.setAttribute("aria-valuenow", String(normalised));
     value.disabled = false;
-    const display = displayText(normalised);
     dial.style.setProperty("--angle", `${-135 + 270 * normalised}deg`);
-    value.textContent = display;
-    dial.setAttribute("aria-valuetext", display);
+    const plain = displayText(normalised);
+    if (!format) {
+      show(plain);
+      return;
+    }
+    // Keep the last readout until the new one arrives; only the latest request counts.
+    if (!value.textContent) show(plain);
+    const ticket = ++formatTicket;
+    Promise.resolve(format(normalised)).then(
+      text => { if (ticket === formatTicket) show(text || plain); },
+      () => { if (ticket === formatTicket) show(plain); });
+  }
+
+  function show(text) {
+    value.textContent = text;
+    dial.setAttribute("aria-valuetext", text);
   }
 
   function setWithGesture(normalised) {

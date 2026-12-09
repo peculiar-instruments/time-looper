@@ -1,4 +1,5 @@
 #include "PluginProcessor.h"
+#include "capsules/time-looper/Readouts.h"
 #include "PluginEditor.h"
 #include "params/Params.h"
 #include "capsules/time-looper/Parameters.h"
@@ -151,6 +152,13 @@ PluginProcessor::PluginProcessor()
         add (p);
     for (const auto* p : capsuleParams::bools)
         add (p);
+}
+
+juce::String PluginProcessor::describeParameter (const juce::String& id) const
+{
+    const auto get = getter();
+    return juce::String (timelooper::readout::describe (id.toStdString(), timelooper::Capsule::read (get),
+                                                        timelooper::Capsule::tickRate (get)));
 }
 
 float PluginProcessor::value (const void* parameter) const noexcept

@@ -119,7 +119,6 @@ juce_add_binary_data(TimeLooperUI
         source/ui/rotary.js
         source/ui/toggle.js
         source/ui/switch.js
-        source/ui/loopModify.js
         JUCE/modules/juce_gui_extra/native/typescript/webview-interop/dist/index.js)
 set_target_properties(TimeLooperUI PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
 

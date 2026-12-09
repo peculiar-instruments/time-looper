@@ -31,7 +31,12 @@ PluginEditor::PluginEditor (PluginProcessor& owner)
     auto options = juce::WebBrowserComponent::Options{}
                        .withNativeIntegrationEnabled()
                        .withKeepPageLoadedWhenBrowserIsHidden()
-                       .withResourceProvider (loadResource);
+                       .withResourceProvider (loadResource)
+                       // The UI asks what a knob currently sets, in real units, for its readout.
+                       .withNativeFunction ("describeParameter",
+                                            [&owner] (const juce::Array<juce::var>& args, juce::WebBrowserComponent::NativeFunctionCompletion completion) {
+                                                completion (args.isEmpty() ? juce::String() : owner.describeParameter (args[0].toString()));
+                                            });
 
     std::vector<juce::RangedAudioParameter*> controls;
     std::vector<juce::RangedAudioParameter*> toggles;
