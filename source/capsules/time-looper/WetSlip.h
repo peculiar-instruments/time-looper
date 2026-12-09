@@ -36,6 +36,7 @@ public:
     }
 
     void startClear() noexcept { clearing.start(); }
+    bool clearDone() const noexcept { return clearing.done(); }
     bool clearStep() noexcept { return clearing.step (left, right); }
 
     // Signed playback speed for a Modify position 0..1.

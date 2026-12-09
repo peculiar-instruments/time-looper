@@ -25,6 +25,7 @@ public:
 
     // Clear the old tail a chunk per tick while this mode is not playing.
     void startClear() noexcept { clearing.start(); }
+    bool clearDone() const noexcept { return clearing.done(); }
     bool clearStep() noexcept { return clearing.step (left, right); }
 
     // Delay length in ticks for a Time position 0..1 (also used for the UI readout).
