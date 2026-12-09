@@ -138,14 +138,14 @@ public:
         // never comes back when you switch to it again.
         if (requested != active)
         {
-            modeGain -= fadeStep;
-            if (modeGain <= 0.0f)
+            modeGain = std::max (0.0f, modeGain - fadeStep);
+            // Switched back before the new mode's old tail was cleared: stay silent until
+            // the chunked clear below finishes it (a few ms at most), rather than clearing
+            // it all in one tick and spiking the CPU in one audio callback.
+            if (modeGain <= 0.0f && clearDone (requested))
             {
-                modeGain = 0.0f;
                 startClear (active);
                 active = requested;
-                // Rare: switched back before the clear finished. Finish it now.
-                while (!clearStep (active)) {}
             }
         }
         else if (modeGain < 1.0f)
@@ -204,6 +204,17 @@ private:
             case WetMode::slip: slip.startClear(); break;
             case WetMode::reverb: reverb.startClear(); break;
         }
+    }
+
+    bool clearDone (WetMode mode) const noexcept
+    {
+        switch (mode)
+        {
+            case WetMode::delay: return delay.clearDone();
+            case WetMode::slip: return slip.clearDone();
+            case WetMode::reverb: return reverb.clearDone();
+        }
+        return true;
     }
 
     bool clearStep (WetMode mode) noexcept
