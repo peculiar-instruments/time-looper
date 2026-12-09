@@ -39,12 +39,22 @@ public:
     static constexpr float modeFadeStep = 1.0f / 256.0f;
     static constexpr float holdFadeStep = 1.0f / 64.0f;
 
-    // Tape speeds for the Tape control, left to right.
+    // One Modify knob, read by the loop mode (pedal pp. 32-35). Tape and Stretch split the
+    // knob into equal zones, left to right; Env reads it as sensitivity.
+    // The UI shows the same zone names (source/ui/loopModify.js): keep the two in step.
+
+    // Tape speeds, left to right: reverse fastest ... forward fastest.
     static constexpr std::array<float, 8> speeds { -4.0f, -2.0f, -1.0f, -0.5f, 0.5f, 1.0f, 2.0f, 4.0f };
 
-    // Stretch control, left to right: reverse none ... stalled at noon ... forward none.
+    // Stretch, left to right: reverse none ... stalled at noon ... forward none.
     // Value = grain start movement per tick (1 = no stretch, 0 = stalled, negative = reverse).
     static constexpr std::array<float, 9> stretchRates { -1.0f, -1.0f / 1.5f, -0.5f, -0.25f, 0.0f, 0.25f, 0.5f, 1.0f / 1.5f, 1.0f };
+
+    // Which zone of `count` equal zones a Modify position 0..1 is in.
+    static int zone (float modify, int count) noexcept
+    {
+        return std::clamp (static_cast<int> (std::clamp (modify, 0.0f, 1.0f) * static_cast<float> (count)), 0, count - 1);
+    }
 
     Looper()
     {
@@ -67,13 +77,14 @@ public:
         shown = requestedMode;
     }
 
-    // lengthAmount 0..1, speedIndex into speeds, stretchIndex into stretchRates,
-    // sensitivity 0..1 (1 = triggers on the quietest input).
-    void set (bool on, float lengthAmount, int speedIndex, LoopMode mode = LoopMode::tape, int stretchIndex = 8, float sensitivity = 0.5f) noexcept
+    // lengthAmount 0..1, modify 0..1: Tape speed zone, Stretch zone, or Env sensitivity
+    // (1 = triggers on the quietest input), depending on `mode`.
+    void set (bool on, float lengthAmount, LoopMode mode, float modify) noexcept
     {
         engaged = on;
-        speed = speeds[static_cast<std::size_t> (std::clamp (speedIndex, 0, static_cast<int> (speeds.size()) - 1))];
-        stretchRate = stretchRates[static_cast<std::size_t> (std::clamp (stretchIndex, 0, static_cast<int> (stretchRates.size()) - 1))];
+        speed = speeds[static_cast<std::size_t> (zone (modify, static_cast<int> (speeds.size())))];
+        stretchRate = stretchRates[static_cast<std::size_t> (zone (modify, static_cast<int> (stretchRates.size())))];
+        const auto sensitivity = modify;
         const auto shaped = lengthAmount * lengthAmount;
         length = std::clamp (static_cast<int> (static_cast<float> (minimumTicks) + shaped * static_cast<float> (bufferTicks - minimumTicks)),
                              minimumTicks, bufferTicks);

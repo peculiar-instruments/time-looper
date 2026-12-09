@@ -184,29 +184,27 @@ TEST_CASE ("Every exposed parameter audibly changes the output at min, mid and m
         const char* id;
         std::vector<float> values;
         bool loopSection = false;   // compare only the loop-playing part (where it matters)
-        float loopMode = 0.0f;      // controls that only act in one loop mode are tested in it
+        float loopMode = 0.0f;      // the loop mode to test in (loop Modify means something in each)
     };
     const auto is = [] (const char* id, const auto& p) { return std::string_view (id) == p.id; };
-    // The loop mode a control belongs to (Stretch and Env Sens do nothing in Tape).
-    const auto modeFor = [&] (const char* id) {
-        return is (id, param::stretch) ? 1.0f : is (id, param::envSensitivity) ? 2.0f : 0.0f;
-    };
     const auto loopControl = [&] (const char* id) {
-        return is (id, param::loopLength) || is (id, param::routing) || is (id, param::loopSpeed)
-            || is (id, param::loopMode) || is (id, param::stretch) || is (id, param::envSensitivity);
+        return is (id, param::loopLength) || is (id, param::routing) || is (id, param::loopMode) || is (id, param::loopModify);
     };
     std::vector<Entry> entries;
     entries.push_back ({ params::outputGain.id, { params::outputGain.minimum, -30.0f, params::outputGain.maximum } });
     for (const auto* p : param::floats)
-        entries.push_back ({ p->id, { p->minimum, 0.5f * (p->minimum + p->maximum), p->maximum }, loopControl (p->id), modeFor (p->id) });
+        entries.push_back ({ p->id, { p->minimum, 0.5f * (p->minimum + p->maximum), p->maximum }, loopControl (p->id) });
     for (const auto* p : param::stepped)
     {
         std::vector<float> values { 0.0f };
         if (p->count > 2)
             values.push_back (static_cast<float> (p->count / 2));
         values.push_back (static_cast<float> (p->count - 1));
-        entries.push_back ({ p->id, values, loopControl (p->id), modeFor (p->id) });
+        entries.push_back ({ p->id, values, loopControl (p->id) });
     }
+    // The loop Modify knob must also change the sound in Stretch and in Env.
+    entries.push_back ({ param::loopModify.id, { 0.0f, 50.0f, 100.0f }, true, 1.0f });
+    entries.push_back ({ param::loopModify.id, { 0.0f, 50.0f, 100.0f }, true, 2.0f });
     for (const auto* p : param::bools)
         entries.push_back ({ p->id, { 0.0f, 1.0f }, std::string_view (p->id) == param::loopOn.id });
 
@@ -282,23 +280,24 @@ TEST_CASE ("Every wet mode at 100% is within 4 dB of the dry (about 1 dB at norm
 
 TEST_CASE ("Every loop mode at 100% is within 4 dB of the dry (about 1 dB at normal settings), peaks under 0 dBFS", "[behaviour][level]")
 {
+    // Every Tape and Stretch zone of the loop Modify knob (zone centres), and Env sensitivities.
     struct Setting
     {
         float loopMode;
-        const char* id;
         float value;
     };
+    const auto centre = [] (int zone, int count) { return 100.0f * (static_cast<float> (zone) + 0.5f) / static_cast<float> (count); };
     std::vector<Setting> settings;
     for (int speed = 0; speed < 8; ++speed)
-        settings.push_back ({ 0.0f, param::loopSpeed.id, static_cast<float> (speed) });
+        settings.push_back ({ 0.0f, centre (speed, 8) });
     for (int stretch = 0; stretch < 9; ++stretch)
-        settings.push_back ({ 1.0f, param::stretch.id, static_cast<float> (stretch) });
+        settings.push_back ({ 1.0f, centre (stretch, 9) });
     for (const auto sensitivity : { 0.0f, 50.0f, 100.0f })
-        settings.push_back ({ 2.0f, param::envSensitivity.id, sensitivity });
+        settings.push_back ({ 2.0f, sensitivity });
 
     for (const auto& setting : settings)
     {
-        CAPTURE (setting.loopMode, setting.id, setting.value);
+        CAPTURE (setting.loopMode, setting.value);
         PluginProcessor processor;
         set (processor, param::mix.id, 100.0f);
         set (processor, param::wetMode.id, 1.0f);       // delay, shortest, no feedback: adds nothing
@@ -306,7 +305,7 @@ TEST_CASE ("Every loop mode at 100% is within 4 dB of the dry (about 1 dB at nor
         set (processor, param::wetModify.id, 0.0f);
         set (processor, param::loopLength.id, 50.0f);
         set (processor, param::loopMode.id, setting.loopMode);
-        set (processor, setting.id, setting.value);
+        set (processor, param::loopModify.id, setting.value);
         processor.prepareToPlay (sampleRate, 64);
 
         // A steady tone fills the loop, then Loop on over silence: only the loop is heard.
@@ -548,15 +547,15 @@ TEST_CASE ("Render listening WAVs of the standard phrase per mode", "[behaviour]
         { "07-delay-short-feedback", [] (PluginProcessor& p) { set (p, param::wetMode.id, 1.0f); set (p, param::wetTime.id, 40.0f); set (p, param::wetModify.id, 50.0f); }, false },
         { "08-delay-long-infinite", [] (PluginProcessor& p) { set (p, param::wetMode.id, 1.0f); set (p, param::wetTime.id, 70.0f); set (p, param::wetModify.id, 100.0f); }, false },
         { "09-loop-tape-1x", [] (PluginProcessor& p) { set (p, param::mix.id, 100.0f); }, true },
-        { "10-loop-tape-half", [] (PluginProcessor& p) { set (p, param::mix.id, 100.0f); set (p, param::loopSpeed.id, 4.0f); }, true },
-        { "11-loop-tape-double", [] (PluginProcessor& p) { set (p, param::mix.id, 100.0f); set (p, param::loopSpeed.id, 6.0f); }, true },
-        { "12-loop-tape-reverse", [] (PluginProcessor& p) { set (p, param::mix.id, 100.0f); set (p, param::loopSpeed.id, 2.0f); }, true },
+        { "10-loop-tape-half", [] (PluginProcessor& p) { set (p, param::mix.id, 100.0f); set (p, param::loopModify.id, 56.0f); }, true },
+        { "11-loop-tape-double", [] (PluginProcessor& p) { set (p, param::mix.id, 100.0f); set (p, param::loopModify.id, 81.0f); }, true },
+        { "12-loop-tape-reverse", [] (PluginProcessor& p) { set (p, param::mix.id, 100.0f); set (p, param::loopModify.id, 31.0f); }, true },
         { "13-slip-short-octave-up", [] (PluginProcessor& p) { set (p, param::mix.id, 100.0f); set (p, param::wetMode.id, 2.0f); set (p, param::wetTime.id, 15.0f); set (p, param::wetModify.id, 100.0f); }, false },
         { "14-slip-long-half-speed", [] (PluginProcessor& p) { set (p, param::mix.id, 100.0f); set (p, param::wetMode.id, 2.0f); set (p, param::wetTime.id, 80.0f); set (p, param::wetModify.id, 50.0f); }, false },
         { "15-slip-reverse", [] (PluginProcessor& p) { set (p, param::mix.id, 100.0f); set (p, param::wetMode.id, 2.0f); set (p, param::wetTime.id, 60.0f); set (p, param::wetModify.id, 25.0f); }, false },
-        { "16-loop-stretch-2x", [] (PluginProcessor& p) { set (p, param::mix.id, 100.0f); set (p, param::loopMode.id, 1.0f); set (p, param::stretch.id, 6.0f); }, true },
-        { "17-loop-stretch-stalled", [] (PluginProcessor& p) { set (p, param::mix.id, 100.0f); set (p, param::loopMode.id, 1.0f); set (p, param::stretch.id, 4.0f); }, true },
-        { "18-loop-stretch-reverse", [] (PluginProcessor& p) { set (p, param::mix.id, 100.0f); set (p, param::loopMode.id, 1.0f); set (p, param::stretch.id, 2.0f); }, true },
+        { "16-loop-stretch-2x", [] (PluginProcessor& p) { set (p, param::mix.id, 100.0f); set (p, param::loopMode.id, 1.0f); set (p, param::loopModify.id, 72.0f); }, true },
+        { "17-loop-stretch-stalled", [] (PluginProcessor& p) { set (p, param::mix.id, 100.0f); set (p, param::loopMode.id, 1.0f); set (p, param::loopModify.id, 50.0f); }, true },
+        { "18-loop-stretch-reverse", [] (PluginProcessor& p) { set (p, param::mix.id, 100.0f); set (p, param::loopMode.id, 1.0f); set (p, param::loopModify.id, 28.0f); }, true },
         { "19-loop-env", [] (PluginProcessor& p) { set (p, param::mix.id, 100.0f); set (p, param::loopMode.id, 2.0f); }, true, true },
     };
 

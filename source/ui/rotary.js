@@ -13,9 +13,12 @@ export const fineFactor = 10;
 // - arrow keys, Page Up/Down, Home/End when focused; Shift + arrows = fine
 // - double-click the value text to type a value
 //
+// `format`, if given, turns the knob position (0..1) into its readout, for a knob whose
+// meaning depends on another control; call control.refresh() when that control moves.
+//
 // The knob is a plain element with role="slider". There is no native <input type="range">
 // underneath, so the browser's own slider handling can't fight the drag.
-export function createRotaryControl(id, state, defaultNormalised, valueLabels = []) {
+export function createRotaryControl(id, state, defaultNormalised, valueLabels = [], format = undefined) {
   const control = document.createElement("div");
   const name = document.createElement("label");
   const dial = document.createElement("div");
@@ -45,6 +48,7 @@ export function createRotaryControl(id, state, defaultNormalised, valueLabels = 
   const stepCount = valueLabels.length > 1 ? valueLabels.length - 1 : 0;
 
   function displayText(normalised) {
+    if (format) return format(normalised);
     if (stepCount) return valueLabels[Math.round(normalised * stepCount)];
     const { label } = state.properties;
     return `${state.getScaledValue().toFixed(1)} ${label}`.trim();
@@ -190,5 +194,6 @@ export function createRotaryControl(id, state, defaultNormalised, valueLabels = 
   state.propertiesChangedEvent.addListener(render);
   state.valueChangedEvent.addListener(render);
   render();
+  control.refresh = render;
   return control;
 }

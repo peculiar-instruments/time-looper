@@ -33,10 +33,8 @@ struct Settings
     Routing routing = Routing::input;
     bool loopOn = false;
     float loopLength = 0.5f;
-    int loopSpeed = 5;
     LoopMode loopMode = LoopMode::tape;
-    int stretch = 8;
-    float envSensitivity = 0.5f;
+    float loopModify = 0.69f;
 };
 
 // Everything that runs inside the tick domain. tick() runs once per Clock tick and
@@ -64,11 +62,9 @@ public:
         settings.routing = route == 1 ? Routing::loop : route == 2 ? Routing::both : Routing::input;
         settings.loopOn = get (param::loopOn) > 0.5f;
         settings.loopLength = get (param::loopLength) / 100.0f;
-        settings.loopSpeed = index (param::loopSpeed);
         const auto loop = index (param::loopMode);
         settings.loopMode = loop == 1 ? LoopMode::stretch : loop == 2 ? LoopMode::env : LoopMode::tape;
-        settings.stretch = index (param::stretch);
-        settings.envSensitivity = get (param::envSensitivity) / 100.0f;
+        settings.loopModify = get (param::loopModify) / 100.0f;
         return settings;
     }
 
@@ -104,7 +100,7 @@ public:
     {
         settings = newSettings;
         requested = settings.wetMode;
-        looper.set (settings.loopOn, settings.loopLength, settings.loopSpeed, settings.loopMode, settings.stretch, settings.envSensitivity);
+        looper.set (settings.loopOn, settings.loopLength, settings.loopMode, settings.loopModify);
     }
 
     bool isLoopWaiting() const noexcept { return looper.isWaiting(); }
