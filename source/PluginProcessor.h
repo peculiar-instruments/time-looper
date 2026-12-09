@@ -2,6 +2,7 @@
 
 #include "capsules/time-looper/TimeLooperCapsule.h"
 #include "dsp/OutputGain.h"
+#include "engine/Ramp.h"
 #include "engine/TickDomain.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -59,6 +60,10 @@ private:
     std::vector<std::pair<const void*, const std::atomic<float>*>> values;
 
     engine::TickDomain tickDomain;
+    engine::Ramp ramp;
+    bool ramping = false;
+    float rampHeld = 0.0f;          // the bounce position for the current grid cell
+    std::int64_t samplesSeen = 0;   // host samples since prepareToPlay, for the ramp's grid
     timelooper::Capsule capsule;
     dsp::OutputGain outputGain;
     dsp::OutputGain inputTrim;   // the same ramped gain, at the input

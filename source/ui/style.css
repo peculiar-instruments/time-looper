@@ -9,7 +9,7 @@
 :root {
   color-scheme: dark;
   --design-w: 1000px;
-  --design-h: 750px;
+  --design-h: 860px;
   --serif: "PI Serif", "Cormorant Garamond", Georgia, serif;
   --sans: "PI Sans", system-ui, -apple-system, sans-serif;
   --enamel: #1d3a2a;
@@ -29,8 +29,9 @@
 }
 
 html, body { margin: 0; height: 100%; overflow: hidden; background: #2a160b; }
-body.tuning-build { --design-h: 830px; }
-body.tuning-build .faceplate { grid-template-rows: auto minmax(0, 1fr) auto auto auto; }
+/* Ramping and the prototype Tuning panel share the bottom row. */
+.lower { display: grid; grid-template-columns: auto 1fr; gap: 14px; }
+.lower > .panel:only-child { justify-self: start; }
 
 .stage {
   width: var(--design-w);
@@ -56,7 +57,7 @@ body.tuning-build .faceplate { grid-template-rows: auto minmax(0, 1fr) auto auto
   box-sizing: border-box;
   padding: 16px 26px 22px;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  grid-template-rows: auto minmax(0, 1fr) auto auto auto;
   gap: 16px;
   border-radius: 8px;
   background:
@@ -446,7 +447,7 @@ body.tuning-build .faceplate { grid-template-rows: auto minmax(0, 1fr) auto auto
 .panel.options .dial { width: 48px; height: 48px; margin: 6px 4px 2px; }
 .panel.options .control > label { font-size: 12px; letter-spacing: .12em; }
 .panel.options .buttons { grid-template-rows: repeat(3, auto); grid-auto-flow: column; gap: 6px 12px; margin-left: auto; }
-.panel.options .toggle { width: 112px; height: 24px; font-size: 11px; line-height: 24px; padding-left: 24px; }
+.panel.options .toggle { width: 124px; height: 24px; font-size: 11px; line-height: 24px; letter-spacing: .1em; padding-left: 24px; white-space: nowrap; }
 .panel.options .toggle::before { top: 7px; left: 8px; }
 
 /* Input meter, beside the Input Trim knob: -48 dB at the bottom, 0 dBFS at the top. */

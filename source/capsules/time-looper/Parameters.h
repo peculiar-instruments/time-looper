@@ -35,6 +35,9 @@ inline constexpr FloatParameter levelBalance { "proto_level_balance", "Balance",
 inline constexpr FloatParameter directLoop { "proto_direct_loop", "Direct", 0.0f, 100.0f, 0.0f, 1.0f, "%", 1 };
 // Stereo Width (CC24): how far Spread pans the wet channel.
 inline constexpr FloatParameter stereoWidth { "proto_stereo_width", "Width", 0.0f, 100.0f, 50.0f, 1.0f, "%", 1 };
+// Ramping (pp. 46-47): bounce speed (CC20) and waveform (CC25, five shapes that morph).
+inline constexpr FloatParameter rampSpeed { "proto_ramp_speed", "Ramp Speed", 0.0f, 100.0f, 50.0f, 1.0f, "%", 1 };
+inline constexpr FloatParameter rampShape { "proto_ramp_shape", "Ramp Shape", 0.0f, 100.0f, 0.0f, 1.0f, "%", 1 };
 
 inline constexpr SteppedParameter clock { "proto_clock", "Clock",
     { "2 kHz", "3 kHz", "4 kHz", "6 kHz", "8 kHz", "12 kHz", "16 kHz", "24 kHz", "32 kHz", "48 kHz", "64 kHz" }, 11, 10, 1, true };
@@ -61,6 +64,11 @@ inline constexpr BoolParameter trails { "proto_trails", "Trails", false, 1 };
 inline constexpr BoolParameter dryKill { "proto_dry_kill", "Dry Kill", false, 1 };
 // Half Loop: the always-listening loop holds half as much (like the first-generation pedal).
 inline constexpr BoolParameter loopHalf { "proto_loop_half", "Half Loop", false, 1 };
+// Ramping dip switches (CC63, CC66, CC67): bounce Clock, bounce Mix. Sweep Top on = the
+// knob's setting is the top of the bounce; off (the pedal's default) = the bottom.
+inline constexpr BoolParameter rampClock { "proto_ramp_clock", "Ramp Clock", false, 1 };
+inline constexpr BoolParameter rampMix { "proto_ramp_mix", "Ramp Mix", false, 1 };
+inline constexpr BoolParameter rampSweepTop { "proto_ramp_sweep_top", "Sweep Top", false, 1 };
 // Spread (pp. 36-39, dip switch CC73): each mode makes its own stereo image.
 inline constexpr BoolParameter spread { "proto_spread", "Spread", false, 1 };
 // Smooth (p. 21, dip switch CC78): Clock sweeps continuously instead of in its 11 steps.
@@ -71,10 +79,10 @@ inline constexpr BoolParameter smooth { "proto_smooth", "Smooth", false, 1 };
 // the bottom of Fade. Once chosen by ear, its value replaces Looper::defaultFloorDb and this
 // parameter is deleted.
 inline constexpr FloatParameter tuneFadeFloor { "proto_tune_fade_floor", "Fade Floor", -24.0f, -1.0f, -14.0f, 0.5f, "dB", 1 };
-inline constexpr std::array floats { &mix, &wetTime, &wetModify, &loopLength, &loopModify, &loopFade, &tone, &levelBalance, &directLoop, &stereoWidth, &tuneFadeFloor };
+inline constexpr std::array floats { &mix, &wetTime, &wetModify, &loopLength, &loopModify, &loopFade, &tone, &levelBalance, &directLoop, &stereoWidth, &rampSpeed, &rampShape, &tuneFadeFloor };
 #else
-inline constexpr std::array floats { &mix, &wetTime, &wetModify, &loopLength, &loopModify, &loopFade, &tone, &levelBalance, &directLoop, &stereoWidth };
+inline constexpr std::array floats { &mix, &wetTime, &wetModify, &loopLength, &loopModify, &loopFade, &tone, &levelBalance, &directLoop, &stereoWidth, &rampSpeed, &rampShape };
 #endif
 inline constexpr std::array stepped { &clock, &wetMode, &routing, &loopMode, &spreadSolo };
-inline constexpr std::array bools { &wetOn, &wetFreeze, &loopOn, &loopOverdub, &loopNoDub, &trails, &dryKill, &loopHalf, &spread, &smooth };
+inline constexpr std::array bools { &wetOn, &wetFreeze, &loopOn, &loopOverdub, &loopNoDub, &trails, &dryKill, &loopHalf, &spread, &smooth, &rampClock, &rampMix, &rampSweepTop };
 }

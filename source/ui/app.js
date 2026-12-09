@@ -13,6 +13,7 @@ const panels = {
   // The pedal's hidden options and dip switches.
   input_trim: "options", proto_tone: "options", proto_level_balance: "options", proto_direct_loop: "options",
   proto_spread: "options", proto_stereo_width: "options", proto_spread_solo: "options",
+  proto_ramp_speed: "ramping", proto_ramp_shape: "ramping", proto_ramp_clock: "ramping", proto_ramp_mix: "ramping", proto_ramp_sweep_top: "ramping",
   proto_trails: "options", proto_dry_kill: "options", proto_loop_half: "options", proto_smooth: "options",
   proto_tune_fade_floor: "tuning",
 };
@@ -43,7 +44,7 @@ const placeButton = (id, element) => {
 // control they depend on moves.
 const describe = getNativeFunction("describeParameter");
 const described = ["proto_clock", "proto_wet_time", "proto_wet_modify", "proto_loop_length", "proto_loop_modify", "proto_loop_fade", "proto_tune_fade_floor",
-  "proto_tone", "proto_level_balance", "proto_direct_loop"];
+  "proto_tone", "proto_level_balance", "proto_direct_loop", "proto_ramp_speed", "proto_ramp_shape"];
 const dependsOn = ["proto_clock", "proto_wet_mode", "proto_loop_mode", "proto_tune_fade_floor"].filter(id =>
   (window.__JUCE__.initialisationData.rotaryParameters ?? []).some(p => p.id === id));
 const describedControls = [];

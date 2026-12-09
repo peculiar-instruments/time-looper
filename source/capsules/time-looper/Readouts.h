@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../../engine/Ramp.h"
 #include "TimeLooperCapsule.h"
 #include <cmath>
 #include <cstdio>
@@ -53,6 +54,27 @@ inline std::string decibels (const char* prefix, float gain)
 
 inline std::string describe (std::string_view id, const Settings& s, double tickHz)
 {
+    if (id == param::rampSpeed.id)
+    {
+        const auto hz = engine::Ramp::hzFor (s.rampSpeed);
+        char text[32];
+        if (hz >= 1.0)
+            std::snprintf (text, sizeof (text), "%.1f Hz", hz);
+        else
+            std::snprintf (text, sizeof (text), "%.1f s", 1.0 / hz);
+        return text;
+    }
+    if (id == param::rampShape.id)
+    {
+        // A whole shape by name, or the two it is morphing between.
+        const auto& names = engine::Ramp::shapeNames;
+        const auto position = s.rampShape * static_cast<float> (names.size() - 1);
+        const auto nearest = static_cast<std::size_t> (std::lround (position));
+        if (std::abs (position - static_cast<float> (nearest)) < 0.12f)
+            return names[nearest];
+        const auto below = static_cast<std::size_t> (position);
+        return std::string (names[below]) + " > " + names[below + 1];
+    }
     // With Smooth on, Clock can sit between its named steps: show the rate itself.
     if (id == param::clock.id)
     {

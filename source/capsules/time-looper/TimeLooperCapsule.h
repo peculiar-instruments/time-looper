@@ -63,6 +63,8 @@ struct Settings
     bool wetSpread = false;    // Spread, on the channels Spread Solo picks
     bool loopSpread = false;
     float stereoWidth = 0.5f;
+    float rampSpeed = 0.5f;    // for the readouts; the engine runs the ramp
+    float rampShape = 0.0f;
 };
 
 // Tone (pedal hidden option, p. 15): a simple hi-cut on the wet, two one-pole lowpasses in
@@ -152,6 +154,8 @@ public:
         settings.wetSpread = spreadOn && solo != 2;
         settings.loopSpread = spreadOn && solo != 0;
         settings.stereoWidth = get (param::stereoWidth) / 100.0f;
+        settings.rampSpeed = get (param::rampSpeed) / 100.0f;
+        settings.rampShape = get (param::rampShape) / 100.0f;
         return settings;
     }
 
@@ -159,10 +163,42 @@ public:
     template <typename Get>
     static double tickRate (Get&& get) noexcept
     {
-        const auto position = static_cast<double> (get (param::clock));
-        if (get (param::smooth) > 0.5f)
+        return tickRateAt (static_cast<double> (get (param::clock)), get (param::smooth) > 0.5f);
+    }
+
+    static double tickRateAt (double position, bool smooth) noexcept
+    {
+        if (smooth)
             return clockNominalKHz (position) * 1000.0 * clockScale;
         return clockStepHz (static_cast<int> (std::lround (position)));
+    }
+
+    // Ramping (pedal pp. 46-47): which knobs bounce, and how. The engine's ramp generator
+    // gives the bounce position (0 = the knob's setting, 1 = the far end of its range).
+    struct RampSettings
+    {
+        bool clock = false;
+        bool mix = false;
+        bool sweepTop = false;
+        float speed = 0.5f;
+        float shape = 0.0f;
+        bool any() const noexcept { return clock || mix; }
+    };
+
+    template <typename Get>
+    static RampSettings ramp (Get&& get) noexcept
+    {
+        return { get (param::rampClock) > 0.5f, get (param::rampMix) > 0.5f, get (param::rampSweepTop) > 0.5f,
+                 get (param::rampSpeed) / 100.0f, get (param::rampShape) / 100.0f };
+    }
+
+    // A knob's value while it bounces. Sweep Top: between the bottom of its range and the
+    // knob. Otherwise (the pedal's default): between the knob and the top. With Clock near
+    // the top and Sweep off, that is the chorus and vibrato of a bounce just below the top.
+    static float bounce (float knob, float lowest, float highest, float position, bool sweepTop) noexcept
+    {
+        const auto farEnd = sweepTop ? lowest : highest;
+        return knob + position * (farEnd - knob);
     }
 
     template <typename Get>

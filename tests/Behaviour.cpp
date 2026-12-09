@@ -237,6 +237,15 @@ TEST_CASE ("Every exposed parameter audibly changes the output at min, mid and m
             e.extra = [] (PluginProcessor& p) { set (p, param::spread.id, 1.0f); };
         if (is (e.id, param::spread))
             e.extra = [] (PluginProcessor& p) { set (p, param::stereoWidth.id, 100.0f); };
+        // The ramp's speed, shape and sweep only act while something bounces: bounce Clock.
+        if (is (e.id, param::rampSpeed) || is (e.id, param::rampShape) || is (e.id, param::rampSweepTop))
+            e.extra = [] (PluginProcessor& p) {
+                set (p, param::rampClock.id, 1.0f);
+                set (p, param::clock.id, 6.0f);   // mid-range, so both sweeps move it
+            };
+        // Clock and Mix sit at the top of their ranges here: bounce them down (Sweep Top).
+        if (is (e.id, param::rampClock) || is (e.id, param::rampMix))
+            e.extra = [] (PluginProcessor& p) { set (p, param::rampSweepTop.id, 1.0f); };
         // Smooth only matters with Clock between two steps.
         if (is (e.id, param::smooth))
             e.extra = [] (PluginProcessor& p) { set (p, param::clock.id, 7.5f); };

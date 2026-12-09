@@ -252,6 +252,9 @@ void PluginProcessor::prepareToPlay (double sampleRate, int)
     tickDomain.setTickRate (timelooper::Capsule::tickRate (get));
     capsule.set (timelooper::Capsule::read (get));
     capsule.reset();
+    ramp.prepare (sampleRate);
+    ramping = false;
+    samplesSeen = 0;
     outputGain.prepare (sampleRate, value (&params::outputGain));
     inputTrim.prepare (sampleRate, value (&params::inputTrim));
 }
@@ -293,8 +296,42 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
     {
     }
 
-    tickDomain.process (capsule, outLeft, outRight,
-                        outLeft, outRight, samples, timelooper::Capsule::mix (get), timelooper::Capsule::dryLevel (get));
+    // Ramping moves Clock and Mix. It steps on a fixed grid of host samples counted from
+    // prepareToPlay, never on block edges, so the sound doesn't depend on the block size.
+    const auto bounce = timelooper::Capsule::ramp (get);
+    if (bounce.any() && !ramping)
+    {
+        ramp.restart();   // a bounce starts at the knob
+        rampHeld = 0.0f;
+    }
+    ramping = bounce.any();
+    const auto mixKnob = timelooper::Capsule::mix (get);
+    const auto clockKnob = get (capsuleParams::clock);
+    const auto smooth = get (capsuleParams::smooth) > 0.5f;
+    const auto dry = timelooper::Capsule::dryLevel (get);
+    constexpr int grid = 32;
+    for (int done = 0; done < samples;)
+    {
+        auto count = samples - done;
+        auto mixNow = mixKnob;
+        if (ramping)
+        {
+            // Each grid cell holds the value from its own start, however blocks cut it up.
+            if (samplesSeen % grid == 0)
+                rampHeld = ramp.value (bounce.shape);
+            count = std::min (count, grid - static_cast<int> (samplesSeen % grid));
+            const auto at = rampHeld;
+            ramp.advance (count, bounce.speed);
+            if (bounce.clock)
+                tickDomain.setTickRate (timelooper::Capsule::tickRateAt (
+                    timelooper::Capsule::bounce (clockKnob, 0.0f, static_cast<float> (capsuleParams::clock.count - 1), at, bounce.sweepTop), smooth));
+            if (bounce.mix)
+                mixNow = timelooper::Capsule::bounce (mixKnob, 0.0f, 1.0f, at, bounce.sweepTop);
+        }
+        tickDomain.process (capsule, outLeft + done, outRight + done, outLeft + done, outRight + done, count, mixNow, dry);
+        done += count;
+        samplesSeen += count;
+    }
     outputGain.process (outLeft, outRight, outLeft, outRight, samples, value (&params::outputGain));
     // Dry and wet are both at unity at Mix noon, and the loop adds on top: keep the sum
     // under 0 dBFS without changing anything below the knee.
