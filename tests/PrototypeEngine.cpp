@@ -98,10 +98,11 @@ TEST_CASE ("Zero added latency: an impulse comes out on sample 0", "[prototype][
                 processor.prepareToPlay (48000.0, 64);
                 CHECK (processor.getLatencySamples() == 0);
 
+                // Half scale: below the output safety clip's knee, so the dry passes untouched.
                 std::vector<float> input (256, 0.0f);
-                input[0] = 1.0f;
+                input[0] = 0.5f;
                 const auto output = render (processor, input);
-                CHECK (output[0] == Catch::Approx (1.0f).margin (1.0e-6));
+                CHECK (output[0] == Catch::Approx (0.5f).margin (1.0e-6));
             }
 }
 
@@ -204,7 +205,7 @@ TEST_CASE ("Output stays finite and bounded under random settings", "[prototype]
             {
                 const auto sample = audio.getSample (channel, i);
                 REQUIRE (isFinite (sample));
-                REQUIRE (std::abs (sample) < 8.0f);
+                REQUIRE (std::abs (sample) <= 1.0f);   // never over 0 dBFS (spec rules 8 and 12)
             }
     }
 }
@@ -274,9 +275,12 @@ TEST_CASE ("Changing routing crossfades instead of clicking", "[prototype][routi
     set (processor, timelooper::param::wetModify.id, 0.0f);
     processor.prepareToPlay (48000.0, 64);
 
+    // Routing only applies while the loop plays, so play a loop of silence first.
+    render (processor, std::vector<float> (24000, 0.0f));
+    set (processor, timelooper::param::loopOn.id, 1.0f);
     const std::vector<float> steady (9600, 0.5f);
     render (processor, steady);
-    set (processor, timelooper::param::routing.id, 1.0f);    // wet now fed by the (silent) loop
+    set (processor, timelooper::param::routing.id, 2.0f);    // Loop: wet now fed by the (silent) loop
     auto output = render (processor, steady);
 
     auto largestStep = 0.0f;
@@ -445,10 +449,8 @@ TEST_CASE ("Wet switches change the sound: mode, routing, freeze", "[prototype][
     CHECK (differenceDb (reverb, slip) > -6.0);
     CHECK (differenceDb (delay, slip) > -6.0);
 
-    // Routing "Loop" feeds the wet from the (still empty) loop, so the burst no longer reaches it.
-    const auto fromLoop = burstResponse ([] (PluginProcessor& p) { set (p, timelooper::param::routing.id, 1.0f); });
-    auto peak = 0.0f;
-    for (const auto sample : fromLoop)
-        peak = std::max (peak, std::abs (sample));
-    CHECK (peak < 1.0e-6f);
+    // Routing "Loop" with the loop off: routing only applies while both channels are on, so
+    // the wet still hears the burst, exactly as with Input.
+    const auto fromLoop = burstResponse ([] (PluginProcessor& p) { set (p, timelooper::param::routing.id, 2.0f); });
+    CHECK (differenceDb (reverb, fromLoop) < -100.0);
 }

@@ -311,9 +311,8 @@ TEST_CASE ("Every loop mode at 100% is within 4 dB of the dry (about 1 dB at nor
         CAPTURE (setting.loopMode, setting.value);
         PluginProcessor processor;
         set (processor, param::mix.id, 100.0f);
-        set (processor, param::wetMode.id, 1.0f);       // delay, shortest, no feedback: adds nothing
-        set (processor, param::wetTime.id, 0.0f);       // once the input is silent
-        set (processor, param::wetModify.id, 0.0f);
+        // Wet frozen while empty: it adds nothing, live or to what the loop captures.
+        set (processor, param::wetFreeze.id, 1.0f);
         set (processor, param::loopLength.id, 50.0f);
         set (processor, param::loopMode.id, setting.loopMode);
         set (processor, param::loopModify.id, setting.value);
@@ -369,8 +368,8 @@ TEST_CASE ("Wet mode and routing switches give no clicks, stale tails or silence
                             Switch { "reverb to slip", param::wetMode.id, 0.0f, 2.0f },
                             Switch { "slip to delay", param::wetMode.id, 2.0f, 1.0f },
                             Switch { "delay to slip", param::wetMode.id, 1.0f, 2.0f },
-                            Switch { "routing input to both", param::routing.id, 0.0f, 2.0f },
-                            Switch { "routing both to input", param::routing.id, 2.0f, 0.0f } })
+                            Switch { "routing input to both", param::routing.id, 0.0f, 1.0f },
+                            Switch { "routing both to input", param::routing.id, 1.0f, 0.0f } })
     {
         CAPTURE (sw.name);
         // The reference is how jumpy each of the two settings is on its own: the new mode may
@@ -427,9 +426,7 @@ TEST_CASE ("Loop mode switches while the loop plays give no clicks or silence", 
     const auto run = [&] (float from, float to, bool doSwitch) {
         PluginProcessor processor;
         set (processor, param::mix.id, 100.0f);
-        set (processor, param::wetMode.id, 1.0f);   // delay, shortest, no feedback: the loop alone
-        set (processor, param::wetTime.id, 0.0f);
-        set (processor, param::wetModify.id, 0.0f);
+        set (processor, param::wetFreeze.id, 1.0f);   // wet frozen while empty: the loop alone
         set (processor, param::loopLength.id, 50.0f);
         set (processor, param::loopMode.id, from);
         processor.prepareToPlay (sampleRate, 64);
@@ -456,7 +453,12 @@ TEST_CASE ("Loop mode switches while the loop plays give no clicks or silence", 
             const auto switched = run (from, to, true);
 
             const auto window = switchAt + 4800;
-            const auto reference = std::max (largestStep (untouchedFrom, switchAt - 100, window), largestStep (untouchedTo, switchAt - 100, window));
+            // The new mode resumes from the same spot in the loop, which the untouched runs
+            // may not be playing then, so the switched run's own steepest content in the
+            // second after the switch counts too: a click is steeper than any of it.
+            const auto ownContent = largestStep (switched, window, window + 48000);
+            const auto reference = std::max ({ largestStep (untouchedFrom, switchAt - 100, window), largestStep (untouchedTo, switchAt - 100, window), ownContent });
+            CAPTURE (ownContent, reference);
             CHECK (largestStep (switched, switchAt - 100, window) <= 1.5f * reference + 1.0e-4f);
 
             const auto before = power (switched, switchAt - 24000, switchAt);
@@ -599,7 +601,7 @@ TEST_CASE ("A fresh default instance is audible through the wet, as a host loads
     };
     for (const auto& layout : { Layout { 44100.0, 512 }, Layout { 48000.0, 64 }, Layout { 96000.0, 1024 }, Layout { 48000.0, 37 } })
         for (const auto mode : { 0.0f, 1.0f, 2.0f })
-            for (const auto routing : { 0.0f, 2.0f })   // Input and Both
+            for (const auto routing : { 0.0f, 1.0f })   // Input and Both
             {
                 CAPTURE (layout.rate, layout.block, mode, routing);
 
@@ -646,27 +648,74 @@ TEST_CASE ("A fresh default instance has the documented defaults", "[behaviour][
     CHECK (value (params::outputGain.id) == Catch::Approx (0.0f));
 }
 
-TEST_CASE ("Routing Loop with the loop off is silent by design, and sounds once the loop plays", "[behaviour][defaults]")
+TEST_CASE ("Routing only applies while the loop plays: with the loop off the wet hears the input", "[behaviour][routing]")
 {
-    PluginProcessor processor;
-    set (processor, param::mix.id, 100.0f);
-    set (processor, param::routing.id, 1.0f);
-    set (processor, param::loopLength.id, 50.0f);
-    processor.prepareToPlay (sampleRate, 64);
-
+    // Pedal p. 8 and p. 40: the routing toggle only has an effect when both channels are on.
     const auto input = phrase (2.0);
-    CHECK (power (render (processor, input).left) < 1.0e-9);   // wet only hears the (empty) loop
+    const auto renderWith = [&] (float routing) {
+        PluginProcessor processor;
+        set (processor, param::mix.id, 100.0f);
+        set (processor, param::routing.id, routing);
+        processor.prepareToPlay (sampleRate, 64);
+        return render (processor, input).left;
+    };
+    const auto inputRouting = renderWith (0.0f);
+    CHECK (power (inputRouting) > 1.0e-4);
+    CHECK (differenceDb (inputRouting, renderWith (1.0f)) < -100.0);   // Both
+    CHECK (differenceDb (inputRouting, renderWith (2.0f)) < -100.0);   // Loop
+}
 
-    set (processor, param::loopOn.id, 1.0f);
-    CHECK (power (render (processor, silence (1.5)).left) > 1.0e-5);
+TEST_CASE ("The bypassed looper captures the wet channel, so reverb is baked into the loop", "[behaviour][loop][routing]")
+{
+    // Pedal p. 41: while always-listening, the looper records the Wet Channel whatever the
+    // routing. A short note through a long reverb, then Loop on over silence: the loop must
+    // hold the tail, which the dry note alone does not have.
+    const auto loopPower = [] (float mix) {
+        PluginProcessor processor;
+        set (processor, param::mix.id, mix);
+        set (processor, param::wetTime.id, 90.0f);
+        set (processor, param::wetModify.id, 100.0f);
+        set (processor, param::loopLength.id, 50.0f);
+        processor.prepareToPlay (sampleRate, 64);
+        auto note = phrase (0.3);
+        render (processor, join (note, silence (1.2)));   // the note is long gone; only the tail rings
+        set (processor, param::loopOn.id, 1.0f);
+        return power (render (processor, silence (1.0)).left, 12000, 48000);
+    };
+    // Mix 0 is dry only at the output, but the capture still has the reverb in it, so the
+    // loop (heard at the output only through the effect side) is judged at Mix 100.
+    CHECK (db (loopPower (100.0f)) > -50.0);
+}
+
+TEST_CASE ("A loop routed into the wet is heard only through it (100% wet)", "[behaviour][loop][routing]")
+{
+    // Pedal p. 41: loops routed through the Wet Channel replace their dry version. With the
+    // wet frozen while empty it takes no input, so a routed loop is silent and an Input-routed
+    // loop is heard directly.
+    const auto loopPower = [] (float routing) {
+        PluginProcessor processor;
+        set (processor, param::mix.id, 100.0f);
+        set (processor, param::wetFreeze.id, 1.0f);
+        set (processor, param::routing.id, routing);
+        set (processor, param::loopLength.id, 50.0f);
+        processor.prepareToPlay (sampleRate, 64);
+        render (processor, phrase (2.0));
+        set (processor, param::loopOn.id, 1.0f);
+        return power (render (processor, silence (1.0)).left, 12000, 48000);
+    };
+    CHECK (db (loopPower (0.0f)) > -40.0);    // Input: the clean loop is heard
+    CHECK (loopPower (1.0f) < 1.0e-9);        // Both: only through the (frozen, empty) wet
+    CHECK (loopPower (2.0f) < 1.0e-9);        // Loop: the same
 }
 
 // ---- Loop and Freeze together --------------------------------------------------------
 
-TEST_CASE ("The loop plays with Freeze on, in every mode and routing, as it does with Freeze off", "[behaviour][loop][freeze]")
+TEST_CASE ("The loop plays with Freeze on, in every wet mode, as it does with Freeze off", "[behaviour][loop][freeze]")
 {
+    // Input routing, where the clean loop is heard directly. Routed loops are 100% wet, so
+    // with Freeze they are heard only through the frozen wet (tested above).
+    const int routing = 0;
     for (int mode = 0; mode < 3; ++mode)
-        for (int routing = 0; routing < 3; ++routing)
             for (int freezeBeforeLoop = 0; freezeBeforeLoop < 2; ++freezeBeforeLoop)
             {
                 CAPTURE (mode, routing, freezeBeforeLoop);
@@ -696,6 +745,8 @@ TEST_CASE ("The loop plays with Freeze on, in every mode and routing, as it does
                 // Frozen, the wet takes no new input, so the loop loses the reverb or echo it
                 // would otherwise feed, but the loop itself must still play at full level.
                 CHECK (db (frozen / power (std::vector<float> (static_cast<std::size_t> (48000), 0.5f))) > -9.0);
-                CHECK (db (frozen / free) > -6.0);
+                // Unfrozen, the capture also holds the wet's echo of the tone (pedal p. 41), so
+                // the free loop can be a little louder than the frozen one.
+                CHECK (db (frozen / free) > -7.0);
             }
 }

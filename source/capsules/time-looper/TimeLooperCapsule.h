@@ -59,7 +59,8 @@ public:
         settings.wetModify = get (param::wetModify) / 100.0f;
         settings.wetFreeze = get (param::wetFreeze) > 0.5f;
         const auto route = index (param::routing);
-        settings.routing = route == 1 ? Routing::loop : route == 2 ? Routing::both : Routing::input;
+        // Switch order as on the pedal (p. 40): input only, input + loop, loop only.
+        settings.routing = route == 1 ? Routing::both : route == 2 ? Routing::loop : Routing::input;
         settings.loopOn = get (param::loopOn) > 0.5f;
         settings.loopLength = get (param::loopLength) / 100.0f;
         const auto loop = index (param::loopMode);
@@ -91,8 +92,11 @@ public:
         modeGain = 1.0f;
         time = settings.wetTime;
         modify = settings.wetModify;
-        inputSend = target (settings.routing, true);
-        loopSend = target (settings.routing, false);
+        loopLength = settings.loopLength;
+        looper.setLength (loopLength);
+        inputSend = target (Routing::input, true);
+        loopSend = target (Routing::input, false);
+        lastWetLeft = lastWetRight = 0.0f;
         pushWet();
     }
 
@@ -100,24 +104,32 @@ public:
     {
         settings = newSettings;
         requested = settings.wetMode;
-        looper.set (settings.loopOn, settings.loopLength, settings.loopMode, settings.loopModify);
+        looper.set (settings.loopOn, settings.loopMode, settings.loopModify);
     }
 
     bool isLoopWaiting() const noexcept { return looper.isWaiting(); }
 
     void tick (float inLeft, float inRight, float& outLeft, float& outRight) noexcept
     {
-        // Time and Modify glide per tick instead of stepping once per host block.
+        // Time, Modify and Length glide per tick instead of stepping once per host block.
         time += smoothing * (settings.wetTime - time);
         modify += smoothing * (settings.wetModify - modify);
+        loopLength += smoothing * (settings.loopLength - loopLength);
         pushWet();
+        looper.setLength (loopLength);
 
+        // While bypassed, the looper records what the wet channel produces as well as the
+        // input, whatever the routing (pedal p. 41): play through Reverb, engage the loop,
+        // and the ambience is in it. The wet is one tick old, so loop -> wet -> loop is never
+        // a same-tick cycle. Env still listens to the input alone.
         float loopLeft = 0.0f, loopRight = 0.0f;
-        looper.tick (inLeft, inRight, loopLeft, loopRight);
+        looper.tick (inLeft + lastWetLeft, inRight + lastWetRight, inLeft, inRight, loopLeft, loopRight);
 
-        // Routing crossfades its sends so switching never clicks into the effect.
-        inputSend = approach (inputSend, target (settings.routing, true));
-        loopSend = approach (loopSend, target (settings.routing, false));
+        // Routing only applies while both channels are on (pedal p. 8, p. 40): with the loop
+        // not playing, the wet hears the input. Sends crossfade, so switching never clicks.
+        const auto routing = looper.isPlaying() ? settings.routing : Routing::input;
+        inputSend = approach (inputSend, target (routing, true));
+        loopSend = approach (loopSend, target (routing, false));
         const auto wetInLeft = inputSend * inLeft + loopSend * loopLeft;
         const auto wetInRight = inputSend * inRight + loopSend * loopRight;
 
@@ -154,8 +166,14 @@ public:
         }
 
         // Soft clip: close to linear at musical levels, holds the wet under 0 dBFS.
-        outLeft = modeGain * softClip (wetLeft) + loopLeft;
-        outRight = modeGain * softClip (wetRight) + loopRight;
+        lastWetLeft = modeGain * softClip (wetLeft);
+        lastWetRight = modeGain * softClip (wetRight);
+
+        // A loop routed into the wet is heard only through it: "100% wet" (pedal p. 41).
+        // The direct loop fades with the send, so routing changes still crossfade.
+        const auto direct = 1.0f - loopSend;
+        outLeft = lastWetLeft + direct * loopLeft;
+        outRight = lastWetRight + direct * loopRight;
     }
 
 private:
@@ -206,6 +224,8 @@ private:
     WetSlip slip;
     WetMode requested = WetMode::reverb;
     WetMode active = WetMode::reverb;
+    float loopLength = 0.5f;
+    float lastWetLeft = 0.0f, lastWetRight = 0.0f;
     float modeGain = 1.0f;
     float time = 0.5f;
     float modify = 0.5f;

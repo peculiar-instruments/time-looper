@@ -1,6 +1,7 @@
 #include "PluginProcessor.h"
 #include "capsules/time-looper/Readouts.h"
 #include "PluginEditor.h"
+#include "dsp/SafetyClip.h"
 #include "params/Params.h"
 #include "capsules/time-looper/Parameters.h"
 #include <algorithm>
@@ -278,6 +279,9 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
     tickDomain.process (capsule, buffer.getReadPointer (0), buffer.getReadPointer (getTotalNumInputChannels() - 1),
                         outLeft, outRight, samples, timelooper::Capsule::mix (get));
     outputGain.process (outLeft, outRight, outLeft, outRight, samples, value (&params::outputGain));
+    // Dry and wet are both at unity at Mix noon, and the loop adds on top: keep the sum
+    // under 0 dBFS without changing anything below the knee.
+    dsp::safetyClip (outLeft, outRight, samples);
 }
 
 void PluginProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)

@@ -21,7 +21,7 @@ inline constexpr FloatParameter loopModify { "proto_loop_modify", "Modify", 0.0f
 inline constexpr SteppedParameter clock { "proto_clock", "Clock",
     { "2 kHz", "3 kHz", "4 kHz", "6 kHz", "8 kHz", "12 kHz", "16 kHz", "24 kHz", "32 kHz", "48 kHz", "64 kHz" }, 11, 10, 1 };
 inline constexpr SteppedParameter wetMode { "proto_wet_mode", "Wet Mode", { "Reverb", "Delay", "Slip" }, 3, 0, 1 };
-inline constexpr SteppedParameter routing { "proto_routing", "Routing", { "Input", "Loop", "Both" }, 3, 0, 1 };
+inline constexpr SteppedParameter routing { "proto_routing", "Routing", { "Input", "Both", "Loop" }, 3, 0, 1 };
 // Same order as the pedal's loop toggle (MIDI manual CC23: Env, Tape, Stretch). Default Tape.
 inline constexpr SteppedParameter loopMode { "proto_loop_mode", "Loop Mode", { "Env", "Tape", "Stretch" }, 3, 1, 1 };
 

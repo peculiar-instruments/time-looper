@@ -89,7 +89,12 @@ public:
         outLeft = weightA * tap (left, delayA) + weightB * tap (left, delayB);
         outRight = weightA * tap (right, delayA) + weightB * tap (right, delayB);
 
-        phase += static_cast<double> (1.0f - speed) / static_cast<double> (window);
+        // The taps' delay grows by `advance` ticks per tick. While writing, the history moves
+        // on by one tick per tick, so the read speed is 1 - advance = speed. Frozen, the
+        // history stands still, so the delay must move by -speed for the same playback speed.
+        // Dividing by the span the delay actually covers (window - 2) keeps semitones exact.
+        const auto advance = frozen ? -speed : 1.0f - speed;
+        phase += static_cast<double> (advance) / static_cast<double> (window - 2.0f);
         phase -= std::floor (phase);
     }
 

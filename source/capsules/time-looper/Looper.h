@@ -104,16 +104,14 @@ public:
         shown = requestedMode;
     }
 
-    // lengthAmount 0..1, modify 0..1: Tape speed zone, Stretch zone, or Env sensitivity
-    // (1 = triggers on the quietest input), depending on `mode`.
-    void set (bool on, float lengthAmount, LoopMode mode, float modify) noexcept
+    // modify 0..1: Tape speed zone, Stretch zone, or Env sensitivity (1 = triggers on the
+    // quietest input), depending on `mode`. Length is set per tick with setLength().
+    void set (bool on, LoopMode mode, float modify) noexcept
     {
         engaged = on;
         speed = speeds[speedZone (modify)];
         stretchRate = stretchRates[stretchZone (modify)];
         const auto sensitivity = modify;
-        length = lengthFor (lengthAmount);
-        sliceTicks = sliceFor (length);
         const auto open = 1.0f - std::clamp (sensitivity, 0.0f, 1.0f);
         threshold = 0.002f + 0.3f * open * open;
         requestedMode = mode;
@@ -121,18 +119,30 @@ public:
             shown = mode;
     }
 
+    // Length 0..1. Called every tick with the glided knob value, so a Length move is a
+    // property of ticks and Clock, never of the host's block size.
+    void setLength (float lengthAmount) noexcept
+    {
+        length = lengthFor (lengthAmount);
+        sliceTicks = sliceFor (length);
+    }
+
     // True while Loop is on but still gathering enough audio before it plays.
     bool isWaiting() const noexcept { return engaged && !playing; }
     bool isPlaying() const noexcept { return playing; }
 
-    void tick (float inLeft, float inRight, float& outLeft, float& outRight) noexcept
+    // record: what the always-listening buffer captures (input plus wet). detect: the input
+    // alone, for Env's detector.
+    void tick (float recordLeft, float recordRight, float detectLeft, float detectRight, float& outLeft, float& outRight) noexcept
     {
         if (!playing && engaged && recorded >= ticksNeeded())
         {
             // Snapshot "what just happened".
             endIndex = writeIndex;
             available = recorded;
-            position = 0.0;
+            // Positions count from the start of the snapshot. Tape starts at its window (the
+            // last Length of the snapshot); Stretch and Env start at the snapshot's start.
+            position = requestedMode == LoopMode::tape ? static_cast<double> (available - std::min (length, available)) : 0.0;
             playing = true;
             modeGain = 1.0f;
             shown = requestedMode;
@@ -141,8 +151,8 @@ public:
 
         if (!playing)
         {
-            left[static_cast<std::size_t> (writeIndex)] = inLeft;
-            right[static_cast<std::size_t> (writeIndex)] = inRight;
+            left[static_cast<std::size_t> (writeIndex)] = recordLeft;
+            right[static_cast<std::size_t> (writeIndex)] = recordRight;
             writeIndex = writeIndex + 1 == bufferTicks ? 0 : writeIndex + 1;
             recorded = std::min (recorded + 1, bufferTicks);
             outLeft = outRight = 0.0f;
@@ -178,7 +188,7 @@ public:
         {
             case LoopMode::tape: tickTape (l, r); break;
             case LoopMode::stretch: tickStretch (l, r); break;
-            case LoopMode::env: tickEnv (inLeft, inRight, l, r); break;
+            case LoopMode::env: tickEnv (detectLeft, detectRight, l, r); break;
         }
         const auto level = gain * modeGain;
         outLeft = level * l;
@@ -186,11 +196,12 @@ public:
     }
 
 private:
+    // A Stretch grain: where in the snapshot it started, and how far it has played (it
+    // always plays at normal speed, so pitch is kept).
     struct Grain
     {
         double start = 0.0;
-        int length = 1024;
-        int phase = 0;
+        double offset = 0.0;
     };
 
     int ticksNeeded() const noexcept
@@ -209,18 +220,19 @@ private:
         return std::clamp (sliceTicks, 16, std::max (16, available));
     }
 
-    // Starts the shown mode from the current play position.
+    // Starts the shown mode from the current play position. `position` means the same in
+    // every mode (ticks from the start of the snapshot), so it carries over unchanged.
     void startMode() noexcept
     {
-        const auto span = static_cast<double> (window());
-        position = std::fmod (position, span);
+        const auto availableD = static_cast<double> (available);
+        position = std::fmod (position, availableD);
         if (position < 0.0)
-            position += span;
+            position += availableD;
         if (shown == LoopMode::stretch)
         {
-            const auto g = currentSlice();
-            grains[0] = { position, g, 0 };
-            grains[1] = { position, g, g / 2 };
+            grainPhase = 0.0;
+            grains[0] = { position, 0.0 };
+            grains[1] = { position, 0.5 * static_cast<double> (currentSlice()) };
         }
         else if (shown == LoopMode::env)
         {
@@ -255,43 +267,51 @@ private:
 
     void tickTape (float& l, float& r) noexcept
     {
+        // Tape plays the last `span` ticks of the snapshot. The read point stays where it is
+        // when Length moves; only the window's start moves, and the read point wraps into the
+        // window if it falls outside it.
         const auto span = window();
-        // Tape plays the last `span` ticks of the snapshot, so it reads from the end of it.
         const auto spanD = static_cast<double> (span);
-        position = std::fmod (position, spanD);
-        if (position < 0.0)
-            position += spanD;
+        const auto windowStart = static_cast<double> (available - span);
+        auto inWindow = std::fmod (position - windowStart, spanD);
+        if (inWindow < 0.0)
+            inWindow += spanD;
+        position = windowStart + inWindow;
 
-        const auto whole = static_cast<int> (position);
-        const auto fraction = static_cast<float> (position - whole);
-        const auto start = endIndex - span;
-        const auto a = wrap (start + whole);
-        const auto b = wrap (start + (whole + 1 == span ? 0 : whole + 1));
-        const auto edge = edgeFade (position, spanD);
-        l = edge * (left[a] + fraction * (left[b] - left[a]));
-        r = edge * (right[a] + fraction * (right[b] - right[a]));
+        sample (position, available, l, r);
+        const auto edge = edgeFade (inWindow, spanD);
+        l *= edge;
+        r *= edge;
         position += static_cast<double> (speed);
     }
 
+    // Two grains half a grain apart, both timed by one grain clock: grain A's window is
+    // sin^2 of the clock and grain B's is cos^2, so they always sum to exactly 1, whatever
+    // Length does. Each grain restarts at the current position only at its own silent point.
+    // Length sets how fast the clock runs, so a Length move is heard at once.
     void tickStretch (float& l, float& r) noexcept
     {
-        l = r = 0.0f;
         const auto span = window();
-        for (auto& grain : grains)
+        const auto weightA = std::sin (3.14159265358979323846 * grainPhase);
+        const auto a = static_cast<float> (weightA * weightA);
+        float al, ar, bl, br;
+        sample (grains[0].start + grains[0].offset, span, al, ar);
+        sample (grains[1].start + grains[1].offset, span, bl, br);
+        l = a * al + (1.0f - a) * bl;
+        r = a * ar + (1.0f - a) * br;
+        grains[0].offset += 1.0;
+        grains[1].offset += 1.0;
+
+        const auto before = grainPhase;
+        grainPhase += 1.0 / static_cast<double> (currentSlice());
+        if (grainPhase >= 1.0)
         {
-            const auto x = static_cast<float> (grain.phase) / static_cast<float> (grain.length);
-            const auto s = std::sin (3.14159265f * x);
-            float gl, gr;
-            sample (grain.start + grain.phase, span, gl, gr);
-            l += s * s * gl;
-            r += s * s * gr;
-            if (++grain.phase >= grain.length)
-            {
-                grain.phase = 0;
-                grain.start = position;
-                grain.length = currentSlice();
-            }
+            grainPhase -= std::floor (grainPhase);
+            grains[0] = { position, 0.0 };   // A is silent here
         }
+        if (before < 0.5 && grainPhase >= 0.5)
+            grains[1] = { position, 0.0 };   // B is silent here
+
         position += static_cast<double> (stretchRate);
         const auto spanD = static_cast<double> (span);
         position -= spanD * std::floor (position / spanD);
@@ -316,7 +336,9 @@ private:
         }
         holdGain = holding ? std::min (1.0f, holdGain + holdFadeStep) : std::max (0.0f, holdGain - holdFadeStep);
 
-        // The loop keeps running underneath; the held slice repeats on top of it.
+        // The loop runs underneath; the held slice repeats on top of it. Once the slice has
+        // fully taken over, the loop waits, so tapping makes it "slow to a crawl" and it
+        // resumes from where it was interrupted (pedal p. 32).
         float ll, lr;
         sample (position, span, ll, lr);
         const auto edge = edgeFade (position, spanD);
@@ -337,9 +359,12 @@ private:
                 slicePosition -= static_cast<double> (sliceLength);
         }
 
-        position += 1.0;
-        if (position >= spanD)
-            position -= spanD;
+        if (!holding || holdGain < 1.0f)
+        {
+            position += 1.0;
+            if (position >= spanD)
+                position -= spanD;
+        }
     }
 
     static std::size_t wrap (int index) noexcept
@@ -367,6 +392,7 @@ private:
     LoopMode shown = LoopMode::tape;
 
     std::array<Grain, 2> grains {};
+    double grainPhase = 0.0;
 
     float envelope = 0.0f;
     bool holding = false;
