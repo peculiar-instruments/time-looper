@@ -323,6 +323,8 @@ input { user-select: text; -webkit-user-select: text; }
 
 .control:hover > .rotary-value,
 .control:has(.dial:active) > .rotary-value { opacity: 1; pointer-events: auto; cursor: text; }
+.control[data-live-value="true"] > .rotary-value { opacity: 1; }
+.control[data-live-value="true"] > label { opacity: 0; }
 .control:hover > label,
 .control:has(.dial:active) > label { opacity: 0; }
 .rotary-entry:not([hidden]) { opacity: 1; pointer-events: auto; outline: none; }

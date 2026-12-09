@@ -4,6 +4,8 @@ const decimalNumber = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
 // Pixels of vertical travel for the full range. Shift divides the speed by fineFactor.
 export const dragPixels = 200;
 export const fineFactor = 10;
+// How long a knob moved from outside (MIDI, automation) shows its value.
+export const valueHoldMs = 1500;
 
 // Standard plugin knob:
 // - drag up = more, down = less (vertical only), and the drag keeps going when the
@@ -217,8 +219,27 @@ export function createRotaryControl(id, state, defaultNormalised, valueLabels = 
     closeEntry(true);
   });
 
+  // Moved from outside the window (MIDI, automation, the host): show the value in place of
+  // the name for a moment, as a drag does, then go back to the name.
+  let lastOutside = null;
+  let showingUntil = 0;
+  function flashValue() {
+    const raw = state.getNormalisedValue();
+    const moved = lastOutside !== null && Math.abs(raw - lastOutside) > 1e-6;
+    lastOutside = raw;
+    if (!ready || !moved) return;
+    control.setAttribute("data-live-value", "true");
+    showingUntil = performance.now() + valueHoldMs;
+    setTimeout(() => {
+      if (performance.now() >= showingUntil) control.setAttribute("data-live-value", "false");
+    }, valueHoldMs + 20);
+  }
+
   state.propertiesChangedEvent.addListener(render);
-  state.valueChangedEvent.addListener(render);
+  state.valueChangedEvent.addListener(() => {
+    render();
+    flashValue();
+  });
   render();
   control.refresh = render;
   return control;
