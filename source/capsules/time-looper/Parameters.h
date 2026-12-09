@@ -33,6 +33,8 @@ inline constexpr FloatParameter levelBalance { "proto_level_balance", "Balance",
 // Direct micro-loop: how much clean loop is heard beside the wet when the loop is routed
 // into the wet. 0% = none (the loop is 100% wet, the pedal's default), 100% = unity.
 inline constexpr FloatParameter directLoop { "proto_direct_loop", "Direct", 0.0f, 100.0f, 0.0f, 1.0f, "%", 1 };
+// Stereo Width (CC24): how far Spread pans the wet channel.
+inline constexpr FloatParameter stereoWidth { "proto_stereo_width", "Width", 0.0f, 100.0f, 50.0f, 1.0f, "%", 1 };
 
 inline constexpr SteppedParameter clock { "proto_clock", "Clock",
     { "2 kHz", "3 kHz", "4 kHz", "6 kHz", "8 kHz", "12 kHz", "16 kHz", "24 kHz", "32 kHz", "48 kHz", "64 kHz" }, 11, 10, 1, true };
@@ -40,6 +42,8 @@ inline constexpr SteppedParameter wetMode { "proto_wet_mode", "Wet Mode", { "Rev
 inline constexpr SteppedParameter routing { "proto_routing", "Routing", { "Input", "Both", "Loop" }, 3, 0, 1 };
 // Same order as the pedal's loop toggle (MIDI manual CC23: Env, Tape, Stretch). Default Tape.
 inline constexpr SteppedParameter loopMode { "proto_loop_mode", "Loop Mode", { "Env", "Tape", "Stretch" }, 3, 1, 1 };
+// Spread Solo (p. 17, CC32: wet only, both, loop only): which channels Spread acts on.
+inline constexpr SteppedParameter spreadSolo { "proto_spread_solo", "Spread On", { "Wet", "Both", "Loop" }, 3, 1, 1 };
 
 inline constexpr BoolParameter wetFreeze { "proto_wet_freeze", "Freeze", false, 1 };
 inline constexpr BoolParameter loopOn { "proto_loop_on", "Loop", false, 1 };
@@ -57,6 +61,8 @@ inline constexpr BoolParameter trails { "proto_trails", "Trails", false, 1 };
 inline constexpr BoolParameter dryKill { "proto_dry_kill", "Dry Kill", false, 1 };
 // Half Loop: the always-listening loop holds half as much (like the first-generation pedal).
 inline constexpr BoolParameter loopHalf { "proto_loop_half", "Half Loop", false, 1 };
+// Spread (pp. 36-39, dip switch CC73): each mode makes its own stereo image.
+inline constexpr BoolParameter spread { "proto_spread", "Spread", false, 1 };
 // Smooth (p. 21, dip switch CC78): Clock sweeps continuously instead of in its 11 steps.
 inline constexpr BoolParameter smooth { "proto_smooth", "Smooth", false, 1 };
 
@@ -65,10 +71,10 @@ inline constexpr BoolParameter smooth { "proto_smooth", "Smooth", false, 1 };
 // the bottom of Fade. Once chosen by ear, its value replaces Looper::defaultFloorDb and this
 // parameter is deleted.
 inline constexpr FloatParameter tuneFadeFloor { "proto_tune_fade_floor", "Fade Floor", -24.0f, -1.0f, -14.0f, 0.5f, "dB", 1 };
-inline constexpr std::array floats { &mix, &wetTime, &wetModify, &loopLength, &loopModify, &loopFade, &tone, &levelBalance, &directLoop, &tuneFadeFloor };
+inline constexpr std::array floats { &mix, &wetTime, &wetModify, &loopLength, &loopModify, &loopFade, &tone, &levelBalance, &directLoop, &stereoWidth, &tuneFadeFloor };
 #else
-inline constexpr std::array floats { &mix, &wetTime, &wetModify, &loopLength, &loopModify, &loopFade, &tone, &levelBalance, &directLoop };
+inline constexpr std::array floats { &mix, &wetTime, &wetModify, &loopLength, &loopModify, &loopFade, &tone, &levelBalance, &directLoop, &stereoWidth };
 #endif
-inline constexpr std::array stepped { &clock, &wetMode, &routing, &loopMode };
-inline constexpr std::array bools { &wetOn, &wetFreeze, &loopOn, &loopOverdub, &loopNoDub, &trails, &dryKill, &loopHalf, &smooth };
+inline constexpr std::array stepped { &clock, &wetMode, &routing, &loopMode, &spreadSolo };
+inline constexpr std::array bools { &wetOn, &wetFreeze, &loopOn, &loopOverdub, &loopNoDub, &trails, &dryKill, &loopHalf, &spread, &smooth };
 }

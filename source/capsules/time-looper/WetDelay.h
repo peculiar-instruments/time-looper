@@ -6,6 +6,11 @@ namespace timelooper
 {
 // Tick-domain delay. Time = delay length in ticks. Modify = feedback, max = infinite.
 // A Time change crossfades between the old and new read point (no pitch bend).
+//
+// Spread off keeps the input's stereo image: an echo is where the sound was. Spread on is
+// ping-pong (pedal p. 36): each repeat swaps sides, so a sound panned 30% right echoes 30%
+// right, then 30% left, and so on. Stereo Width also pans what enters the delay towards
+// the left, so a centred (mono) sound bounces too: none at 0, hard left at 100%.
 class WetDelay
 {
 public:
@@ -42,6 +47,12 @@ public:
         frozen = freezeOn;
     }
 
+    void setSpread (bool on, float width) noexcept
+    {
+        spread.on = on;
+        stereoWidth = std::clamp (width, 0.0f, 1.0f);
+    }
+
     void tick (float inLeft, float inRight, float& outLeft, float& outRight) noexcept
     {
         if (fade == 0 && target != current)
@@ -66,8 +77,15 @@ public:
 
         const auto gain = frozen ? 1.0f : feedback;
         const auto input = frozen ? 0.0f : 1.0f;
-        left.write (softClip (input * inLeft + gain * wetLeft));
-        right.write (softClip (input * inRight + gain * wetRight));
+        // Ping-pong: the repeats cross over, and the input is panned in by Width.
+        const auto amount = spread.next();
+        auto sendLeft = inLeft, sendRight = inRight;
+        if (amount > 0.0f)
+            autopan (-amount * stereoWidth, sendLeft, sendRight);
+        const auto backLeft = wetLeft + amount * (wetRight - wetLeft);
+        const auto backRight = wetRight + amount * (wetLeft - wetRight);
+        left.write (softClip (input * sendLeft + gain * backLeft));
+        right.write (softClip (input * sendRight + gain * backRight));
         outLeft = wetLeft;
         outRight = wetRight;
     }
@@ -81,5 +99,7 @@ private:
     int fade = 0;
     float feedback = 0.5f;
     bool frozen = false;
+    SpreadFade spread;
+    float stereoWidth = 0.5f;
 };
 }

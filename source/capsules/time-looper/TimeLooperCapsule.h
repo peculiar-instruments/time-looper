@@ -60,6 +60,9 @@ struct Settings
     float balance = 0.5f;
     float direct = 0.0f;
     bool smooth = false;
+    bool wetSpread = false;    // Spread, on the channels Spread Solo picks
+    bool loopSpread = false;
+    float stereoWidth = 0.5f;
 };
 
 // Tone (pedal hidden option, p. 15): a simple hi-cut on the wet, two one-pole lowpasses in
@@ -144,6 +147,11 @@ public:
         settings.balance = get (param::levelBalance) / 100.0f;
         settings.direct = get (param::directLoop) / 100.0f;
         settings.smooth = get (param::smooth) > 0.5f;
+        const auto spreadOn = get (param::spread) > 0.5f;
+        const auto solo = index (param::spreadSolo);   // 0 wet only, 1 both, 2 loop only
+        settings.wetSpread = spreadOn && solo != 2;
+        settings.loopSpread = spreadOn && solo != 0;
+        settings.stereoWidth = get (param::stereoWidth) / 100.0f;
         return settings;
     }
 
@@ -210,6 +218,10 @@ public:
         looper.setOverdub (settings.loopOverdub);
         looper.setFade (settings.loopFade, settings.loopNoDub, settings.fadeFloorDb);
         looper.setHalf (settings.loopHalf);
+        looper.setSpread (settings.loopSpread);
+        delay.setSpread (settings.wetSpread, settings.stereoWidth);
+        reverb.setSpread (settings.wetSpread, settings.stereoWidth);
+        slip.setSpread (settings.wetSpread, settings.stereoWidth);
     }
 
     bool isLoopWaiting() const noexcept { return looper.isWaiting(); }

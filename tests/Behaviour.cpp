@@ -232,6 +232,11 @@ TEST_CASE ("Every exposed parameter audibly changes the output at min, mid and m
         // At 100% Mix there is no dry to kill.
         if (is (e.id, param::dryKill))
             e.extra = [] (PluginProcessor& p) { set (p, param::mix.id, 50.0f); };
+        // Width and Spread Solo only act with Spread on; Spread is tested at full width.
+        if (is (e.id, param::stereoWidth) || is (e.id, param::spreadSolo))
+            e.extra = [] (PluginProcessor& p) { set (p, param::spread.id, 1.0f); };
+        if (is (e.id, param::spread))
+            e.extra = [] (PluginProcessor& p) { set (p, param::stereoWidth.id, 100.0f); };
         // Smooth only matters with Clock between two steps.
         if (is (e.id, param::smooth))
             e.extra = [] (PluginProcessor& p) { set (p, param::clock.id, 7.5f); };

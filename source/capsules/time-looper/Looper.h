@@ -1,5 +1,6 @@
 #pragma once
 
+#include "TickMath.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -145,6 +146,15 @@ public:
     // already playing keeps what it caught; Length's range follows at once.
     void setHalf (bool half) noexcept { capacity = capacityFor (half); }
 
+    // Spread (pedal p. 38), at full depth (Stereo Width is for the wet channel):
+    //  Tape:    the right side plays the loop forward, the left side a reversed copy.
+    //  Stretch: a slow pan from side to side, faster the faster the loop moves.
+    //  Env:     the loop keeps its stereo image until the input passes the threshold, then
+    //           pans from side to side while the slice repeats, at a speed set by Length.
+    void setSpread (bool on) noexcept { spread.on = on; }
+    static constexpr double stretchPanTicks = 96000.0;   // one sweep at full stretch rate
+    static constexpr double shortestEnvPanTicks = 8000.0;
+
     // Fade 0..1 (pedal hidden option, MIDI CC26): how much of the loop each overdubbed pass
     // keeps. 1 (the default) keeps it all; lower, the loop fades a little each pass for
     // slowly evolving loops, down to delay-like repeats at the minimum. No Dub (CC77): the
@@ -223,12 +233,20 @@ public:
         }
 
         float l = 0.0f, r = 0.0f;
+        const auto spreading = spread.next();
         switch (shown)
         {
-            case LoopMode::tape: tickTape (l, r); break;
+            case LoopMode::tape: tickTape (l, r, spreading); break;
             case LoopMode::stretch: tickStretch (l, r); break;
             case LoopMode::env: tickEnv (detectLeft, detectRight, l, r); break;
         }
+        // The pans run all the time, so turning Spread on joins a sweep already moving.
+        const auto stretchSweep = pan.next (stretchPanTicks / (0.5 + std::abs (static_cast<double> (stretchRate))));
+        if (spreading > 0.0f && shown == LoopMode::stretch)
+            autopan (spreading * stretchSweep, l, r);
+        const auto envSweep = envPan.next (std::max (shortestEnvPanTicks, 4.0 * static_cast<double> (sliceTicks)));
+        if (spreading > 0.0f && shown == LoopMode::env)
+            autopan (spreading * holdGain * envSweep, l, r);
         const auto level = gain * modeGain;
         outLeft = level * l;
         outRight = level * r;
@@ -318,7 +336,7 @@ private:
                            static_cast<float> (span - where) / static_cast<float> (edgeTicks) });
     }
 
-    void tickTape (float& l, float& r) noexcept
+    void tickTape (float& l, float& r, float spreading) noexcept
     {
         // Tape plays the last `span` ticks of the snapshot. The read point stays where it is
         // when Length moves; only the window's start moves, and the read point wraps into the
@@ -333,6 +351,13 @@ private:
 
         sample (position, available, l, r);
         heard = position;
+        // Spread: the left side plays the same window backwards, from its other end.
+        if (spreading > 0.0f)
+        {
+            float reverseLeft, reverseRight;
+            sample (windowStart + std::fmod (spanD - inWindow, spanD), available, reverseLeft, reverseRight);
+            l += spreading * (reverseLeft - l);
+        }
         const auto edge = edgeFade (inWindow, spanD);
         l *= edge;
         r *= edge;
@@ -528,6 +553,9 @@ private:
     std::int64_t dubClock = 0;
     std::int64_t fadeGate = 0;
     double grainPhase = 0.0;
+
+    SpreadFade spread;
+    PanSweep pan, envPan;
 
     float envelope = 0.0f;
     bool holding = false;

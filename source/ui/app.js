@@ -12,6 +12,7 @@ const panels = {
   proto_clock: "clock", proto_mix: "clock", output_gain: "clock",
   // The pedal's hidden options and dip switches.
   input_trim: "options", proto_tone: "options", proto_level_balance: "options", proto_direct_loop: "options",
+  proto_spread: "options", proto_stereo_width: "options", proto_spread_solo: "options",
   proto_trails: "options", proto_dry_kill: "options", proto_loop_half: "options", proto_smooth: "options",
   proto_tune_fade_floor: "tuning",
 };
