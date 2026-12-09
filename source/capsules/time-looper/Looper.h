@@ -134,6 +134,19 @@ public:
     // top of the loop at the point being heard. While the loop is not playing it is armed and
     // does nothing (the always-listening capture carries on as usual).
     void setOverdub (bool on) noexcept { overdubOn = on; }
+
+    // Fade 0..1 (pedal hidden option, MIDI CC26): how much of the loop each overdubbed pass
+    // keeps. 1 (the default) keeps it all; lower, the loop fades a little each pass for
+    // slowly evolving loops, down to delay-like repeats at the minimum. No Dub (CC77): the
+    // loop keeps nothing, so overdubbing replaces it with what you play (a pseudo-live
+    // effect that tracks you more closely the higher Clock is). Both act only while
+    // overdubbing.
+    void setFade (float fade, bool noDub) noexcept { keep = noDub ? 0.0f : keepFor (fade); }
+
+    // What a pass keeps for a Fade position 0..1. The minimum keeps a fifth (about -14 dB a
+    // pass, repeats like a short delay); the top keeps everything. A choice to confirm by ear.
+    static float keepFor (float fade) noexcept { return minimumKeep + (1.0f - minimumKeep) * std::clamp (fade, 0.0f, 1.0f); }
+    static constexpr float minimumKeep = 0.2f;
     bool isOverdubbing() const noexcept { return playing && dubGain > 0.0f; }
 
     // True while Loop is on but still gathering enough audio before it plays.
@@ -210,7 +223,8 @@ public:
         // (p. 30): the wet is heard but never fed back into the loop.
         const auto dubbing = overdubOn && engaged && requestedMode == shown;
         dubGain = dubbing ? std::min (1.0f, dubGain + dubFadeStep) : std::max (0.0f, dubGain - dubFadeStep);
-        overdub (detectLeft * dubGain, detectRight * dubGain);
+        // Keep fades with the overdub too, so Fade and No Dub never cut in or out.
+        overdub (detectLeft * dubGain, detectRight * dubGain, 1.0f - dubGain * (1.0f - keep));
     }
 
 private:
@@ -401,7 +415,7 @@ private:
     // when Clock moves (p. 31). Layers are summed cleanly with the buffer's float headroom,
     // never clipped here: the pedal's loops are "stable and infinite" (it is Classic mode
     // whose loops degrade and distort). The output stage keeps the result under 0 dBFS.
-    void overdub (float inLeft, float inRight) noexcept
+    void overdub (float inLeft, float inRight, float keepNow) noexcept
     {
         const auto now = heard;
         if (!heardValid || std::abs (now - lastHeard) > dubJumpTicks)
@@ -427,7 +441,7 @@ private:
         const auto valueRight = pendingRight / static_cast<float> (pendingCount);
         pendingLeft = pendingRight = 0.0f;
         pendingCount = 0;
-        if (valueLeft == 0.0f && valueRight == 0.0f)
+        if (valueLeft == 0.0f && valueRight == 0.0f && keepNow >= 1.0f)
             return;
 
         const auto step = to > from ? 1L : -1L;
@@ -438,8 +452,8 @@ private:
             if (inSnapshot < 0)
                 inSnapshot += available;
             const auto i = wrap (start + inSnapshot);
-            left[i] = std::clamp (left[i] + valueLeft, -maximumLevel, maximumLevel);
-            right[i] = std::clamp (right[i] + valueRight, -maximumLevel, maximumLevel);
+            left[i] = std::clamp (keepNow * left[i] + valueLeft, -maximumLevel, maximumLevel);
+            right[i] = std::clamp (keepNow * right[i] + valueRight, -maximumLevel, maximumLevel);
         }
     }
 
@@ -470,6 +484,7 @@ private:
     std::array<Grain, 2> grains {};
 
     bool overdubOn = false;
+    float keep = 1.0f;
     float dubGain = 0.0f;
     double heard = 0.0;        // the loop tick being heard this tick, from the snapshot's start
     double lastHeard = 0.0;

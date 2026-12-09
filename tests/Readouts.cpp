@@ -97,3 +97,15 @@ TEST_CASE ("The processor describes knobs from its current parameter values", "[
     CHECK (processor.describeParameter (param::wetTime.id) == "24.6 s");
     CHECK (processor.describeParameter ("no_such_parameter").isEmpty());
 }
+
+TEST_CASE ("Fade reads as the level each overdubbed pass keeps", "[readout][overdub]")
+{
+    timelooper::Settings s;
+    const auto fade = [&] (float amount) {
+        s.loopFade = amount;
+        return timelooper::readout::describe (timelooper::param::loopFade.id, s, timelooper::clockStepHz (10));
+    };
+    CHECK (fade (1.0f) == "No fade");
+    CHECK (fade (0.0f) == "-14.0 dB/pass");
+    CHECK (fade (0.5f) == "-4.4 dB/pass");
+}

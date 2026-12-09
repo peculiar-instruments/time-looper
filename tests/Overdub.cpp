@@ -226,3 +226,43 @@ TEST_CASE ("Overdubs stack cleanly: eight layers all stay at the level they were
         CHECK (amplitudeAt (after, note) < 0.46);
     }
 }
+
+TEST_CASE ("Fade makes the loop fade a little on each overdubbed pass, and only while overdubbing", "[overdub][fade]")
+{
+    for (const auto fade : { 1.0f, 0.5f, 0.0f })
+    {
+        CAPTURE (fade);
+        Run run (tapeOneX);
+        run.looper.setFade (fade, false);
+        run.play (3000);
+        const auto before = amplitudeAt (run.play (loopTicks), noteA);
+        run.play (2 * loopTicks);   // not overdubbing: nothing fades
+        CHECK (amplitudeAt (run.play (loopTicks), noteA) > 0.95 * before);
+
+        run.looper.setOverdub (true);
+        run.play (3 * loopTicks);   // three overdubbed passes, playing nothing
+        run.looper.setOverdub (false);
+        run.play (1000);
+        const auto after = amplitudeAt (run.play (loopTicks), noteA);
+        const auto expected = before * std::pow (static_cast<double> (Looper::keepFor (fade)), 3.0);
+        CAPTURE (before, after, expected);
+        CHECK (after > 0.8 * expected);
+        CHECK (after < 1.25 * expected + 0.005);
+    }
+}
+
+TEST_CASE ("No Dub replaces the loop with what is played while overdubbing", "[overdub][nodub]")
+{
+    Run run (tapeOneX);
+    run.looper.setFade (1.0f, true);
+    run.play (3000);
+    run.looper.setOverdub (true);
+    run.play (loopTicks, noteB, 0.3f);
+    run.looper.setOverdub (false);
+    run.play (512, noteB, 0.3f);
+    run.play (1000);
+    const auto after = run.play (loopTicks);
+    CHECK (amplitudeAt (after, noteA) < 0.02);    // the old loop is gone
+    CHECK (amplitudeAt (after, noteB) > 0.25);    // replaced by what was played
+    CHECK (largestStep (after) < 1.2f * 0.3f * noteB + 0.01f);
+}

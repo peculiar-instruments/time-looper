@@ -17,6 +17,9 @@ inline constexpr FloatParameter loopLength { "proto_loop_length", "Length", 0.0f
 // One loop Modify knob, like the pedal: its meaning follows Loop Mode (Tape speed,
 // Stretch amount, Env sensitivity). Default 69% = Tape 1x forward.
 inline constexpr FloatParameter loopModify { "proto_loop_modify", "Modify", 0.0f, 100.0f, 69.0f, 1.0f, "%", 1 };
+// How much of the loop each overdubbed pass keeps (pedal hidden option Fade, MIDI CC26).
+// Default 100% = no fade.
+inline constexpr FloatParameter loopFade { "proto_loop_fade", "Fade", 0.0f, 100.0f, 100.0f, 1.0f, "%", 1 };
 
 inline constexpr SteppedParameter clock { "proto_clock", "Clock",
     { "2 kHz", "3 kHz", "4 kHz", "6 kHz", "8 kHz", "12 kHz", "16 kHz", "24 kHz", "32 kHz", "48 kHz", "64 kHz" }, 11, 10, 1 };
@@ -30,8 +33,10 @@ inline constexpr BoolParameter loopOn { "proto_loop_on", "Loop", false, 1 };
 // Records the clean input on top of the playing loop (pedal: hold the loop footswitch, MIDI
 // CC106). Armed, doing nothing, while the loop is not playing.
 inline constexpr BoolParameter loopOverdub { "proto_loop_overdub", "Overdub", false, 1 };
+// Overdubbing replaces the loop instead of adding to it (pedal dip switch, MIDI CC77).
+inline constexpr BoolParameter loopNoDub { "proto_loop_no_dub", "No Dub", false, 1 };
 
-inline constexpr std::array floats { &mix, &wetTime, &wetModify, &loopLength, &loopModify };
+inline constexpr std::array floats { &mix, &wetTime, &wetModify, &loopLength, &loopModify, &loopFade };
 inline constexpr std::array stepped { &clock, &wetMode, &routing, &loopMode };
-inline constexpr std::array bools { &wetFreeze, &loopOn, &loopOverdub };
+inline constexpr std::array bools { &wetFreeze, &loopOn, &loopOverdub, &loopNoDub };
 }

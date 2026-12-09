@@ -185,15 +185,17 @@ TEST_CASE ("Every exposed parameter audibly changes the output at min, mid and m
         std::vector<float> values;
         bool loopSection = false;   // compare only the loop-playing part (where it matters)
         float loopMode = 1.0f;      // the loop mode to test in: 0 Env, 1 Tape (default), 2 Stretch
+        bool overdub = false;       // overdub held while playing over the loop (Fade, No Dub)
     };
     const auto is = [] (const char* id, const auto& p) { return std::string_view (id) == p.id; };
     const auto loopControl = [&] (const char* id) {
-        return is (id, param::loopLength) || is (id, param::routing) || is (id, param::loopMode) || is (id, param::loopModify);
+        return is (id, param::loopLength) || is (id, param::routing) || is (id, param::loopMode) || is (id, param::loopModify)
+            || is (id, param::loopFade);
     };
     std::vector<Entry> entries;
     entries.push_back ({ params::outputGain.id, { params::outputGain.minimum, -30.0f, params::outputGain.maximum } });
     for (const auto* p : param::floats)
-        entries.push_back ({ p->id, { p->minimum, 0.5f * (p->minimum + p->maximum), p->maximum }, loopControl (p->id) });
+        entries.push_back ({ p->id, { p->minimum, 0.5f * (p->minimum + p->maximum), p->maximum }, loopControl (p->id), 1.0f, is (p->id, param::loopFade) });
     for (const auto* p : param::stepped)
     {
         std::vector<float> values { 0.0f };
@@ -206,7 +208,8 @@ TEST_CASE ("Every exposed parameter audibly changes the output at min, mid and m
     entries.push_back ({ param::loopModify.id, { 0.0f, 50.0f, 100.0f }, true, 2.0f });   // Stretch
     entries.push_back ({ param::loopModify.id, { 0.0f, 50.0f, 100.0f }, true, 0.0f });   // Env
     for (const auto* p : param::bools)
-        entries.push_back ({ p->id, { 0.0f, 1.0f }, std::string_view (p->id) == param::loopOn.id || std::string_view (p->id) == param::loopOverdub.id });
+        entries.push_back ({ p->id, { 0.0f, 1.0f }, is (p->id, param::loopOn) || is (p->id, param::loopOverdub) || is (p->id, param::loopNoDub), 1.0f,
+                             is (p->id, param::loopNoDub) });
 
     // Every parameter the plugin exposes must be covered above.
     PluginProcessor probe;
@@ -225,6 +228,8 @@ TEST_CASE ("Every exposed parameter audibly changes the output at min, mid and m
         {
             const auto whole = standardScenario ([&] (PluginProcessor& p) {
                                    set (p, param::loopMode.id, entry.loopMode);
+                                   if (entry.overdub)
+                                       set (p, param::loopOverdub.id, 1.0f);
                                    set (p, entry.id, value);
                                }).left;
             renders.emplace_back (whole.begin() + from, whole.end());

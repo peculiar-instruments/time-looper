@@ -6,7 +6,7 @@ import { createToggleControl } from "./toggle.js";
 // Which panel each control sits in. Anything unknown lands in "Output".
 const panels = {
   proto_wet_mode: "wet", proto_wet_time: "wet", proto_wet_modify: "wet", proto_wet_freeze: "wet",
-  proto_loop_mode: "loop", proto_loop_on: "loop", proto_loop_overdub: "loop", proto_loop_length: "loop", proto_loop_modify: "loop",
+  proto_loop_mode: "loop", proto_loop_on: "loop", proto_loop_overdub: "loop", proto_loop_fade: "loop", proto_loop_no_dub: "loop", proto_loop_length: "loop", proto_loop_modify: "loop",
   proto_clock: "global", proto_routing: "global", proto_mix: "global",
 };
 
@@ -17,7 +17,7 @@ const place = (id, element) =>
 // describes them in real units ("375 ms", "Fwd +7 st", "Tape 1x"). They refresh when a
 // control they depend on moves.
 const describe = getNativeFunction("describeParameter");
-const described = ["proto_wet_time", "proto_wet_modify", "proto_loop_length", "proto_loop_modify"];
+const described = ["proto_wet_time", "proto_wet_modify", "proto_loop_length", "proto_loop_modify", "proto_loop_fade"];
 const dependsOn = ["proto_clock", "proto_wet_mode", "proto_loop_mode"];
 const describedControls = [];
 
