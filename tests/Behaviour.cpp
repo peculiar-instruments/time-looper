@@ -184,20 +184,28 @@ TEST_CASE ("Every exposed parameter audibly changes the output at min, mid and m
         const char* id;
         std::vector<float> values;
         bool loopSection = false;   // compare only the loop-playing part (where it matters)
+        float loopMode = 0.0f;      // controls that only act in one loop mode are tested in it
+    };
+    const auto is = [] (const char* id, const auto& p) { return std::string_view (id) == p.id; };
+    // The loop mode a control belongs to (Stretch and Env Sens do nothing in Tape).
+    const auto modeFor = [&] (const char* id) {
+        return is (id, param::stretch) ? 1.0f : is (id, param::envSensitivity) ? 2.0f : 0.0f;
+    };
+    const auto loopControl = [&] (const char* id) {
+        return is (id, param::loopLength) || is (id, param::routing) || is (id, param::loopSpeed)
+            || is (id, param::loopMode) || is (id, param::stretch) || is (id, param::envSensitivity);
     };
     std::vector<Entry> entries;
     entries.push_back ({ params::outputGain.id, { params::outputGain.minimum, -30.0f, params::outputGain.maximum } });
     for (const auto* p : param::floats)
-        entries.push_back ({ p->id, { p->minimum, 0.5f * (p->minimum + p->maximum), p->maximum },
-                             std::string_view (p->id) == param::loopLength.id });
+        entries.push_back ({ p->id, { p->minimum, 0.5f * (p->minimum + p->maximum), p->maximum }, loopControl (p->id), modeFor (p->id) });
     for (const auto* p : param::stepped)
     {
         std::vector<float> values { 0.0f };
         if (p->count > 2)
             values.push_back (static_cast<float> (p->count / 2));
         values.push_back (static_cast<float> (p->count - 1));
-        const auto loopOnly = std::string_view (p->id) == param::routing.id || std::string_view (p->id) == param::loopSpeed.id;
-        entries.push_back ({ p->id, values, loopOnly });
+        entries.push_back ({ p->id, values, loopControl (p->id), modeFor (p->id) });
     }
     for (const auto* p : param::bools)
         entries.push_back ({ p->id, { 0.0f, 1.0f }, std::string_view (p->id) == param::loopOn.id });
@@ -217,7 +225,10 @@ TEST_CASE ("Every exposed parameter audibly changes the output at min, mid and m
         const auto from = entry.loopSection ? static_cast<std::ptrdiff_t> (phraseSeconds * sampleRate) : 0;
         for (const auto value : entry.values)
         {
-            const auto whole = standardScenario ([&] (PluginProcessor& p) { set (p, entry.id, value); }).left;
+            const auto whole = standardScenario ([&] (PluginProcessor& p) {
+                                   set (p, param::loopMode.id, entry.loopMode);
+                                   set (p, entry.id, value);
+                               }).left;
             renders.emplace_back (whole.begin() + from, whole.end());
         }
 
@@ -237,7 +248,7 @@ TEST_CASE ("Every exposed parameter audibly changes the output at min, mid and m
 
 TEST_CASE ("Every wet mode at 100% is within 4 dB of the dry (about 1 dB at normal settings), peaks under 0 dBFS", "[behaviour][level]")
 {
-    for (const auto mode : { 0.0f, 1.0f })
+    for (const auto mode : { 0.0f, 1.0f, 2.0f })
         for (const auto time : { 10.0f, 50.0f, 100.0f })
             for (const auto modify : { 0.0f, 50.0f })
             {
@@ -257,7 +268,7 @@ TEST_CASE ("Every wet mode at 100% is within 4 dB of the dry (about 1 dB at norm
                 CHECK (gain <= 4.0);
             }
 
-    for (const auto mode : { 0.0f, 1.0f })
+    for (const auto mode : { 0.0f, 1.0f, 2.0f })
     {
         CAPTURE (mode);
         PluginProcessor processor;
@@ -271,16 +282,31 @@ TEST_CASE ("Every wet mode at 100% is within 4 dB of the dry (about 1 dB at norm
 
 TEST_CASE ("Every loop mode at 100% is within 4 dB of the dry (about 1 dB at normal settings), peaks under 0 dBFS", "[behaviour][level]")
 {
-    for (int speed = 0; speed < 8; ++speed)
+    struct Setting
     {
-        CAPTURE (speed);
+        float loopMode;
+        const char* id;
+        float value;
+    };
+    std::vector<Setting> settings;
+    for (int speed = 0; speed < 8; ++speed)
+        settings.push_back ({ 0.0f, param::loopSpeed.id, static_cast<float> (speed) });
+    for (int stretch = 0; stretch < 9; ++stretch)
+        settings.push_back ({ 1.0f, param::stretch.id, static_cast<float> (stretch) });
+    for (const auto sensitivity : { 0.0f, 50.0f, 100.0f })
+        settings.push_back ({ 2.0f, param::envSensitivity.id, sensitivity });
+
+    for (const auto& setting : settings)
+    {
+        CAPTURE (setting.loopMode, setting.id, setting.value);
         PluginProcessor processor;
         set (processor, param::mix.id, 100.0f);
         set (processor, param::wetMode.id, 1.0f);       // delay, shortest, no feedback: adds nothing
         set (processor, param::wetTime.id, 0.0f);       // once the input is silent
         set (processor, param::wetModify.id, 0.0f);
         set (processor, param::loopLength.id, 50.0f);
-        set (processor, param::loopSpeed.id, static_cast<float> (speed));
+        set (processor, param::loopMode.id, setting.loopMode);
+        set (processor, setting.id, setting.value);
         processor.prepareToPlay (sampleRate, 64);
 
         // A steady tone fills the loop, then Loop on over silence: only the loop is heard.
@@ -330,6 +356,9 @@ TEST_CASE ("Wet mode and routing switches give no clicks, stale tails or silence
     };
     for (const auto& sw : { Switch { "reverb to delay", param::wetMode.id, 0.0f, 1.0f },
                             Switch { "delay to reverb", param::wetMode.id, 1.0f, 0.0f },
+                            Switch { "reverb to slip", param::wetMode.id, 0.0f, 2.0f },
+                            Switch { "slip to delay", param::wetMode.id, 2.0f, 1.0f },
+                            Switch { "delay to slip", param::wetMode.id, 1.0f, 2.0f },
                             Switch { "routing input to both", param::routing.id, 0.0f, 2.0f },
                             Switch { "routing both to input", param::routing.id, 2.0f, 0.0f } })
     {
@@ -354,9 +383,14 @@ TEST_CASE ("Wet mode and routing switches give no clicks, stale tails or silence
     }
 
     // No stale tail: tail built up in one mode must not come back after a round trip.
-    for (const auto first : { 0.0f, 1.0f })
+    for (int firstIndex = 0; firstIndex < 3; ++firstIndex)
+        for (int otherIndex = 0; otherIndex < 3; ++otherIndex)
     {
-        CAPTURE (first);
+        if (otherIndex == firstIndex)
+            continue;
+        const auto first = static_cast<float> (firstIndex);
+        const auto other = static_cast<float> (otherIndex);
+        CAPTURE (first, other);
         PluginProcessor processor;
         set (processor, param::mix.id, 100.0f);
         set (processor, param::wetMode.id, first);
@@ -364,12 +398,61 @@ TEST_CASE ("Wet mode and routing switches give no clicks, stale tails or silence
         set (processor, param::wetModify.id, 80.0f);
         processor.prepareToPlay (sampleRate, 64);
         render (processor, phrase (2.0));
-        set (processor, param::wetMode.id, 1.0f - first);
+        // Freeze while away, so an uncleared buffer would still hold the phrase when we
+        // come back (Slip's window is short enough that silence alone would flush it).
+        set (processor, param::wetFreeze.id, 1.0f);
+        set (processor, param::wetMode.id, other);
         render (processor, silence (1.0));          // time for the old mode to be cleared
+        set (processor, param::wetFreeze.id, 0.0f);
         set (processor, param::wetMode.id, first);
         const auto back = render (processor, silence (1.0));
         CHECK (power (back.left) < 1.0e-10);
     }
+}
+
+TEST_CASE ("Loop mode switches while the loop plays give no clicks or silence", "[behaviour][switches][loop]")
+{
+    // Fill the loop with the phrase, play it, switch loop mode a second later.
+    const auto switchAt = static_cast<std::size_t> (1.0 * sampleRate);
+    const auto run = [&] (float from, float to, bool doSwitch) {
+        PluginProcessor processor;
+        set (processor, param::mix.id, 100.0f);
+        set (processor, param::wetMode.id, 1.0f);   // delay, shortest, no feedback: the loop alone
+        set (processor, param::wetTime.id, 0.0f);
+        set (processor, param::wetModify.id, 0.0f);
+        set (processor, param::loopLength.id, 50.0f);
+        set (processor, param::loopMode.id, from);
+        processor.prepareToPlay (sampleRate, 64);
+        render (processor, phrase (2.0));
+        set (processor, param::loopOn.id, 1.0f);
+        auto output = render (processor, silence (1.0));
+        if (doSwitch)
+            set (processor, param::loopMode.id, to);
+        const auto after = render (processor, silence (2.0));
+        output.left.insert (output.left.end(), after.left.begin(), after.left.end());
+        return output.left;
+    };
+
+    for (int fromIndex = 0; fromIndex < 3; ++fromIndex)
+        for (int toIndex = 0; toIndex < 3; ++toIndex)
+        {
+            if (fromIndex == toIndex)
+                continue;
+            const auto from = static_cast<float> (fromIndex);
+            const auto to = static_cast<float> (toIndex);
+            CAPTURE (from, to);
+            const auto untouchedFrom = run (from, to, false);
+            const auto untouchedTo = run (to, from, false);
+            const auto switched = run (from, to, true);
+
+            const auto window = switchAt + 4800;
+            const auto reference = std::max (largestStep (untouchedFrom, switchAt - 100, window), largestStep (untouchedTo, switchAt - 100, window));
+            CHECK (largestStep (switched, switchAt - 100, window) <= 1.5f * reference + 1.0e-4f);
+
+            const auto before = power (switched, switchAt - 24000, switchAt);
+            const auto later = power (switched, switchAt + 24000, switchAt + 72000);
+            CHECK (db (later / before) > -12.0);
+        }
 }
 
 // ---- 4. Save and reload renders identically ------------------------------------------
@@ -453,6 +536,7 @@ TEST_CASE ("Render listening WAVs of the standard phrase per mode", "[behaviour]
         const char* name;
         std::function<void (PluginProcessor&)> configure;
         bool loop;
+        bool liveOverLoop = false;   // keep playing (quieter) while the loop plays, for Env
     };
     const std::vector<Render> renders {
         { "01-dry-reference", [] (PluginProcessor& p) { set (p, param::mix.id, 0.0f); }, false },
@@ -467,6 +551,13 @@ TEST_CASE ("Render listening WAVs of the standard phrase per mode", "[behaviour]
         { "10-loop-tape-half", [] (PluginProcessor& p) { set (p, param::mix.id, 100.0f); set (p, param::loopSpeed.id, 4.0f); }, true },
         { "11-loop-tape-double", [] (PluginProcessor& p) { set (p, param::mix.id, 100.0f); set (p, param::loopSpeed.id, 6.0f); }, true },
         { "12-loop-tape-reverse", [] (PluginProcessor& p) { set (p, param::mix.id, 100.0f); set (p, param::loopSpeed.id, 2.0f); }, true },
+        { "13-slip-short-octave-up", [] (PluginProcessor& p) { set (p, param::mix.id, 100.0f); set (p, param::wetMode.id, 2.0f); set (p, param::wetTime.id, 15.0f); set (p, param::wetModify.id, 100.0f); }, false },
+        { "14-slip-long-half-speed", [] (PluginProcessor& p) { set (p, param::mix.id, 100.0f); set (p, param::wetMode.id, 2.0f); set (p, param::wetTime.id, 80.0f); set (p, param::wetModify.id, 50.0f); }, false },
+        { "15-slip-reverse", [] (PluginProcessor& p) { set (p, param::mix.id, 100.0f); set (p, param::wetMode.id, 2.0f); set (p, param::wetTime.id, 60.0f); set (p, param::wetModify.id, 25.0f); }, false },
+        { "16-loop-stretch-2x", [] (PluginProcessor& p) { set (p, param::mix.id, 100.0f); set (p, param::loopMode.id, 1.0f); set (p, param::stretch.id, 6.0f); }, true },
+        { "17-loop-stretch-stalled", [] (PluginProcessor& p) { set (p, param::mix.id, 100.0f); set (p, param::loopMode.id, 1.0f); set (p, param::stretch.id, 4.0f); }, true },
+        { "18-loop-stretch-reverse", [] (PluginProcessor& p) { set (p, param::mix.id, 100.0f); set (p, param::loopMode.id, 1.0f); set (p, param::stretch.id, 2.0f); }, true },
+        { "19-loop-env", [] (PluginProcessor& p) { set (p, param::mix.id, 100.0f); set (p, param::loopMode.id, 2.0f); }, true, true },
     };
 
     for (const auto& r : renders)
@@ -479,7 +570,7 @@ TEST_CASE ("Render listening WAVs of the standard phrase per mode", "[behaviour]
         if (r.loop)
         {
             set (processor, param::loopOn.id, 1.0f);
-            const auto more = render (processor, silence (2.5));
+            const auto more = render (processor, r.liveOverLoop ? phrase (2.5, 0.3f) : silence (2.5));
             audio.left.insert (audio.left.end(), more.left.begin(), more.left.end());
             audio.right.insert (audio.right.end(), more.right.begin(), more.right.end());
         }
@@ -497,7 +588,7 @@ TEST_CASE ("A fresh default instance is audible through the wet, as a host loads
         int block;
     };
     for (const auto& layout : { Layout { 44100.0, 512 }, Layout { 48000.0, 64 }, Layout { 96000.0, 1024 }, Layout { 48000.0, 37 } })
-        for (const auto mode : { 0.0f, 1.0f })
+        for (const auto mode : { 0.0f, 1.0f, 2.0f })
             for (const auto routing : { 0.0f, 2.0f })   // Input and Both
             {
                 CAPTURE (layout.rate, layout.block, mode, routing);
@@ -563,7 +654,7 @@ TEST_CASE ("Routing Loop with the loop off is silent by design, and sounds once 
 
 TEST_CASE ("The loop plays with Freeze on, in every mode and routing, as it does with Freeze off", "[behaviour][loop][freeze]")
 {
-    for (int mode = 0; mode < 2; ++mode)
+    for (int mode = 0; mode < 3; ++mode)
         for (int routing = 0; routing < 3; ++routing)
             for (int freezeBeforeLoop = 0; freezeBeforeLoop < 2; ++freezeBeforeLoop)
             {

@@ -83,13 +83,15 @@ std::size_t echoPosition (int clockStep, double sampleRate)
 
 TEST_CASE ("Zero added latency: an impulse comes out on sample 0", "[prototype][latency]")
 {
-    for (const auto mode : { 0.0f, 1.0f })
+    for (const auto mode : { 0.0f, 1.0f, 2.0f })
         for (const auto step : { 0.0f, 5.0f, 10.0f })
             for (const auto loop : { 0.0f, 1.0f })
+                for (const auto loopMode : { 0.0f, 1.0f, 2.0f })
             {
-                CAPTURE (mode, step, loop);
+                CAPTURE (mode, step, loop, loopMode);
                 PluginProcessor processor;
                 set (processor, timelooper::param::wetMode.id, mode);
+                set (processor, timelooper::param::loopMode.id, loopMode);
                 set (processor, timelooper::param::clock.id, step);
                 set (processor, timelooper::param::loopOn.id, loop);
                 set (processor, timelooper::param::mix.id, 50.0f);   // dry at unity
@@ -326,7 +328,7 @@ WetLevel measureWet (float wetMode, float time, float modify, float noiseAmplitu
 
 TEST_CASE ("100% wet is about as loud as the dry, and never over 0 dBFS", "[prototype][reverb][level]")
 {
-    for (const auto mode : { 0.0f, 1.0f })
+    for (const auto mode : { 0.0f, 1.0f, 2.0f })
         for (const auto time : { 0.0f, 50.0f, 100.0f })
             for (const auto modify : { 0.0f, 50.0f, 100.0f })
             {
@@ -398,7 +400,7 @@ double differenceDb (const std::vector<float>& a, const std::vector<float>& b)
 }
 }
 
-TEST_CASE ("Every wet knob audibly changes the wet sound, in both modes", "[prototype][knobs]")
+TEST_CASE ("Every wet knob audibly changes the wet sound, in every mode", "[prototype][knobs]")
 {
     struct Knob
     {
@@ -412,7 +414,7 @@ TEST_CASE ("Every wet knob audibly changes the wet sound, in both modes", "[prot
         Knob { timelooper::param::clock.id, 4.0f, 10.0f },
     };
 
-    for (const auto mode : { 0.0f, 1.0f })
+    for (const auto mode : { 0.0f, 1.0f, 2.0f })
         for (const auto& knob : knobs)
         {
             CAPTURE (mode, knob.id);
@@ -439,6 +441,9 @@ TEST_CASE ("Wet switches change the sound: mode, routing, freeze", "[prototype][
     const auto reverb = burstResponse ([] (PluginProcessor& p) { set (p, timelooper::param::wetMode.id, 0.0f); });
     const auto delay = burstResponse ([] (PluginProcessor& p) { set (p, timelooper::param::wetMode.id, 1.0f); });
     CHECK (differenceDb (reverb, delay) > -6.0);
+    const auto slip = burstResponse ([] (PluginProcessor& p) { set (p, timelooper::param::wetMode.id, 2.0f); });
+    CHECK (differenceDb (reverb, slip) > -6.0);
+    CHECK (differenceDb (delay, slip) > -6.0);
 
     // Routing "Loop" feeds the wet from the (still empty) loop, so the burst no longer reaches it.
     const auto fromLoop = burstResponse ([] (PluginProcessor& p) { set (p, timelooper::param::routing.id, 1.0f); });
