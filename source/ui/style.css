@@ -93,10 +93,16 @@ h2 {
   background: linear-gradient(#a9e6bc, #a9e6bc) top center / 3px 13px no-repeat;
 }
 
+/* Fixed size, one line: a readout that changes length ("24 ms" to "Stretch Rev 1.5x")
+   must never resize the knob or the panel around it. */
 .rotary-value, .rotary-entry {
   box-sizing: border-box;
-  width: 84px;
+  width: 112px;
+  height: 22px;
   padding: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   border: 1px solid transparent;
   border-radius: 4px;
   background: transparent;
