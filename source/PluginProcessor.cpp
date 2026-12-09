@@ -245,7 +245,7 @@ void PluginProcessor::prepareToPlay (double sampleRate, int)
     // Nothing is allocated here: every buffer is sized in ticks and was allocated in the
     // constructor, independent of the host rate.
     const auto get = getter();
-    tickDomain.prepare (sampleRate, timelooper::Capsule::mix (get));
+    tickDomain.prepare (sampleRate, timelooper::Capsule::mix (get), timelooper::Capsule::dryLevel (get));
     tickDomain.setTickRate (timelooper::Capsule::tickRate (get));
     capsule.set (timelooper::Capsule::read (get));
     capsule.reset();
@@ -277,7 +277,7 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
     auto* outLeft = buffer.getWritePointer (0);
     auto* outRight = buffer.getWritePointer (1);
     tickDomain.process (capsule, buffer.getReadPointer (0), buffer.getReadPointer (getTotalNumInputChannels() - 1),
-                        outLeft, outRight, samples, timelooper::Capsule::mix (get));
+                        outLeft, outRight, samples, timelooper::Capsule::mix (get), timelooper::Capsule::dryLevel (get));
     outputGain.process (outLeft, outRight, outLeft, outRight, samples, value (&params::outputGain));
     // Dry and wet are both at unity at Mix noon, and the loop adds on top: keep the sum
     // under 0 dBFS without changing anything below the knee.
@@ -289,6 +289,9 @@ void PluginProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer, ju
     // Keep the last rendered gain. On re-enable, ramp from it towards the latest parameter value.
     if (getTotalNumInputChannels() == 1)
         buffer.copyFrom (1, 0, buffer, 0, 0, buffer.getNumSamples());
+    // Dry Kill holds even when bypassed (pedal p. 45), for a plugin on a parallel send.
+    if (timelooper::Capsule::dryLevel (getter()) < 0.5f)
+        buffer.clear();
 }
 
 bool PluginProcessor::hasEditor() const

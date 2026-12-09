@@ -186,11 +186,14 @@ TEST_CASE ("Every exposed parameter audibly changes the output at min, mid and m
         bool loopSection = false;   // compare only the loop-playing part (where it matters)
         float loopMode = 1.0f;      // the loop mode to test in: 0 Env, 1 Tape (default), 2 Stretch
         bool overdub = false;       // overdub held while playing over the loop (Fade, No Dub)
+        std::function<void (PluginProcessor&)> extra {};   // the setup it needs to matter
+        bool testedElsewhere = false;   // needs a move mid-render; has its own test below
     };
     const auto is = [] (const char* id, const auto& p) { return std::string_view (id) == p.id; };
     const auto loopControl = [&] (const char* id) {
         return is (id, param::loopLength) || is (id, param::routing) || is (id, param::loopMode) || is (id, param::loopModify)
-            || is (id, param::loopFade) || std::string_view (id) == "proto_tune_fade_floor";
+            || is (id, param::loopFade) || std::string_view (id) == "proto_tune_fade_floor" || is (id, param::levelBalance)
+            || is (id, param::directLoop) || is (id, param::loopHalf);
     };
     // Fade and its prototype tuning floor only act while overdubbing.
     const auto needsOverdub = [&] (const char* id) { return is (id, param::loopFade) || std::string_view (id) == "proto_tune_fade_floor"; };
@@ -205,6 +208,10 @@ TEST_CASE ("Every exposed parameter audibly changes the output at min, mid and m
         else
             entries.push_back ({ p->id, { p->minimum, 0.5f * (p->minimum + p->maximum), p->maximum }, loopControl (p->id), 1.0f, needsOverdub (p->id) });
     }
+    // Direct only matters with the loop routed into the wet.
+    for (auto& e : entries)
+        if (is (e.id, param::directLoop))
+            e.extra = [] (PluginProcessor& p) { set (p, param::routing.id, 2.0f); };
     for (const auto* p : param::stepped)
     {
         std::vector<float> values { 0.0f };
@@ -217,8 +224,17 @@ TEST_CASE ("Every exposed parameter audibly changes the output at min, mid and m
     entries.push_back ({ param::loopModify.id, { 0.0f, 50.0f, 100.0f }, true, 2.0f });   // Stretch
     entries.push_back ({ param::loopModify.id, { 0.0f, 50.0f, 100.0f }, true, 0.0f });   // Env
     for (const auto* p : param::bools)
-        entries.push_back ({ p->id, { 0.0f, 1.0f }, is (p->id, param::loopOn) || is (p->id, param::loopOverdub) || is (p->id, param::loopNoDub), 1.0f,
+        entries.push_back ({ p->id, { 0.0f, 1.0f }, is (p->id, param::loopOn) || is (p->id, param::loopOverdub) || is (p->id, param::loopNoDub) || is (p->id, param::loopHalf), 1.0f,
                              is (p->id, param::loopNoDub) });
+    for (auto& e : entries)
+    {
+        // At 100% Mix there is no dry to kill.
+        if (is (e.id, param::dryKill))
+            e.extra = [] (PluginProcessor& p) { set (p, param::mix.id, 50.0f); };
+        // Trails only acts when the wet is switched off with a tail ringing.
+        if (is (e.id, param::trails))
+            e.testedElsewhere = true;
+    }
 
     // Every parameter the plugin exposes must be covered above.
     PluginProcessor probe;
@@ -231,6 +247,8 @@ TEST_CASE ("Every exposed parameter audibly changes the output at min, mid and m
 
     for (const auto& entry : entries)
     {
+        if (entry.testedElsewhere)
+            continue;
         std::vector<std::vector<float>> renders;
         const auto from = entry.loopSection ? static_cast<std::ptrdiff_t> (phraseSeconds * sampleRate) : 0;
         for (const auto value : entry.values)
@@ -241,6 +259,8 @@ TEST_CASE ("Every exposed parameter audibly changes the output at min, mid and m
                                        set (p, param::loopOverdub.id, 1.0f);
                                    if (std::string_view (entry.id) == "proto_tune_fade_floor")
                                        set (p, param::loopFade.id, 0.0f);   // the floor is the bottom of Fade
+                                   if (entry.extra)
+                                       entry.extra (p);
                                    set (p, entry.id, value);
                                }).left;
             renders.emplace_back (whole.begin() + from, whole.end());
@@ -662,6 +682,13 @@ TEST_CASE ("A fresh default instance has the documented defaults", "[behaviour][
     CHECK (value (param::clock.id) == Catch::Approx (10.0f));     // 64 kHz
     CHECK (value (param::loopMode.id) == Catch::Approx (1.0f));   // Tape (switch order Env, Tape, Stretch)
     CHECK (value (params::outputGain.id) == Catch::Approx (0.0f));
+    CHECK (value (param::wetOn.id) == Catch::Approx (1.0f));
+    CHECK (value (param::tone.id) == Catch::Approx (100.0f));          // open
+    CHECK (value (param::levelBalance.id) == Catch::Approx (50.0f));   // even
+    CHECK (value (param::directLoop.id) == Catch::Approx (0.0f));      // none: a routed loop is 100% wet
+    CHECK (value (param::trails.id) == Catch::Approx (0.0f));
+    CHECK (value (param::dryKill.id) == Catch::Approx (0.0f));
+    CHECK (value (param::loopHalf.id) == Catch::Approx (0.0f));        // full
 }
 
 TEST_CASE ("Routing only applies while the loop plays: with the loop off the wet hears the input", "[behaviour][routing]")

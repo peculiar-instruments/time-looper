@@ -67,12 +67,14 @@ public:
     // the slice size over the same range, up to the whole loop: the pedal's slices run from
     // "microscopic grains" to "short phrases", "closer to your full loop" at max (pp. 32-35,
     // first-generation manual).
-    static int lengthFor (float lengthAmount) noexcept
+    // `capacity` is how much the loop holds: the whole buffer, or half with Half Loop on.
+    static int lengthFor (float lengthAmount, int capacity = bufferTicks) noexcept
     {
         const auto shaped = lengthAmount * lengthAmount;
-        return std::clamp (static_cast<int> (static_cast<float> (minimumTicks) + shaped * static_cast<float> (bufferTicks - minimumTicks)),
-                           minimumTicks, bufferTicks);
+        return std::clamp (static_cast<int> (static_cast<float> (minimumTicks) + shaped * static_cast<float> (capacity - minimumTicks)),
+                           minimumTicks, capacity);
     }
+    static int capacityFor (bool half) noexcept { return half ? bufferTicks / 2 : bufferTicks; }
     static int sliceFor (int lengthTicks) noexcept { return std::clamp (lengthTicks, minimumTicks, bufferTicks); }
 
     // Which zone a Modify position 0..1 is in, given each zone's highest CC value.
@@ -129,7 +131,7 @@ public:
     // property of ticks and Clock, never of the host's block size.
     void setLength (float lengthAmount) noexcept
     {
-        length = lengthFor (lengthAmount);
+        length = lengthFor (lengthAmount, capacity);
         sliceTicks = sliceFor (length);
     }
 
@@ -137,6 +139,11 @@ public:
     // top of the loop at the point being heard. While the loop is not playing it is armed and
     // does nothing (the always-listening capture carries on as usual).
     void setOverdub (bool on) noexcept { overdubOn = on; }
+
+    // Half Loop (pedal p. 17, the Loop Length toggle): the loop holds half as much, so every
+    // Length is half as long and engaging the loop catches only the last half-buffer. A loop
+    // already playing keeps what it caught; Length's range follows at once.
+    void setHalf (bool half) noexcept { capacity = capacityFor (half); }
 
     // Fade 0..1 (pedal hidden option, MIDI CC26): how much of the loop each overdubbed pass
     // keeps. 1 (the default) keeps it all; lower, the loop fades a little each pass for
@@ -169,7 +176,7 @@ public:
         {
             // Snapshot "what just happened".
             endIndex = writeIndex;
-            available = recorded;
+            available = std::min (recorded, capacity);
             // Positions count from the start of the snapshot. Tape starts at its window (the
             // last Length of the snapshot); Stretch and Env start at the snapshot's start.
             position = requestedMode == LoopMode::tape ? static_cast<double> (available - std::min (length, available)) : 0.0;
@@ -492,6 +499,7 @@ private:
     int endIndex = 0;
     int available = 1;
     int length = bufferTicks;
+    int capacity = bufferTicks;
     int sliceTicks = 1024;
     double position = 0.0;
     float speed = 1.0f;

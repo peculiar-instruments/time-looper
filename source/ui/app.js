@@ -6,10 +6,13 @@ import { createLoopDisplay } from "./display.js";
 
 // Which panel each control sits in. Anything unknown lands in the Clock column.
 const panels = {
-  proto_wet_mode: "wet", proto_wet_time: "wet", proto_wet_modify: "wet", proto_wet_freeze: "wet",
+  proto_wet_mode: "wet", proto_wet_time: "wet", proto_wet_modify: "wet", proto_wet_on: "wet", proto_wet_freeze: "wet",
   proto_loop_mode: "loop", proto_loop_on: "loop", proto_loop_overdub: "loop", proto_loop_fade: "loop", proto_loop_no_dub: "loop", proto_loop_length: "loop", proto_loop_modify: "loop",
   proto_routing: "wet",
   proto_clock: "clock", proto_mix: "clock", output_gain: "clock",
+  // The pedal's hidden options and dip switches.
+  proto_tone: "options", proto_level_balance: "options", proto_direct_loop: "options",
+  proto_trails: "options", proto_dry_kill: "options", proto_loop_half: "options",
   proto_tune_fade_floor: "tuning",
 };
 
@@ -38,7 +41,8 @@ const placeButton = (id, element) => {
 // describes them in real units ("375 ms", "Fwd +7 st", "Tape 1x"). They refresh when a
 // control they depend on moves.
 const describe = getNativeFunction("describeParameter");
-const described = ["proto_wet_time", "proto_wet_modify", "proto_loop_length", "proto_loop_modify", "proto_loop_fade", "proto_tune_fade_floor"];
+const described = ["proto_wet_time", "proto_wet_modify", "proto_loop_length", "proto_loop_modify", "proto_loop_fade", "proto_tune_fade_floor",
+  "proto_tone", "proto_level_balance", "proto_direct_loop"];
 const dependsOn = ["proto_clock", "proto_wet_mode", "proto_loop_mode", "proto_tune_fade_floor"].filter(id =>
   (window.__JUCE__.initialisationData.rotaryParameters ?? []).some(p => p.id === id));
 const describedControls = [];
@@ -71,6 +75,14 @@ for (const id of dependsOn) {
 const momentary = ["proto_loop_overdub"];
 for (const id of data.toggleParameters ?? [])
   placeButton(id, createToggleControl(id, getToggleState(id), { momentary: momentary.includes(id) }));
+
+// Half Loop halves the Length readout.
+if ((data.toggleParameters ?? []).includes("proto_loop_half")) {
+  const half = getToggleState("proto_loop_half");
+  half.valueChangedEvent.addListener(refreshDescribed);
+  const setHalf = half.setValue.bind(half);
+  half.setValue = value => { setHalf(value); refreshDescribed(); };
+}
 
 // Overdub only records while the loop plays; on with the loop off, it shows as armed.
 {

@@ -25,6 +25,15 @@ inline constexpr FloatParameter loopModify { "proto_loop_modify", "Modify", 0.0f
 // Default 100% = no fade.
 inline constexpr FloatParameter loopFade { "proto_loop_fade", "Fade", 0.0f, 100.0f, 100.0f, 1.0f, "%", 1 };
 
+// Options (the pedal's hidden options, pp. 14-17; MIDI CC27, CC28, CC29).
+// Tone: hi-cut on the wet channel. 100% = open (no filter), lower = darker.
+inline constexpr FloatParameter tone { "proto_tone", "Tone", 0.0f, 100.0f, 100.0f, 1.0f, "%", 1 };
+// Level Balance: loop against wet. 50% = even (both at unity), 0% = wet only, 100% = loop only.
+inline constexpr FloatParameter levelBalance { "proto_level_balance", "Balance", 0.0f, 100.0f, 50.0f, 1.0f, "%", 1 };
+// Direct micro-loop: how much clean loop is heard beside the wet when the loop is routed
+// into the wet. 0% = none (the loop is 100% wet, the pedal's default), 100% = unity.
+inline constexpr FloatParameter directLoop { "proto_direct_loop", "Direct", 0.0f, 100.0f, 0.0f, 1.0f, "%", 1 };
+
 inline constexpr SteppedParameter clock { "proto_clock", "Clock",
     { "2 kHz", "3 kHz", "4 kHz", "6 kHz", "8 kHz", "12 kHz", "16 kHz", "24 kHz", "32 kHz", "48 kHz", "64 kHz" }, 11, 10, 1 };
 inline constexpr SteppedParameter wetMode { "proto_wet_mode", "Wet Mode", { "Reverb", "Delay", "Slip" }, 3, 0, 1 };
@@ -39,16 +48,25 @@ inline constexpr BoolParameter loopOn { "proto_loop_on", "Loop", false, 1 };
 inline constexpr BoolParameter loopOverdub { "proto_loop_overdub", "Overdub", false, 1 };
 // Overdubbing replaces the loop instead of adding to it (pedal dip switch, MIDI CC77).
 inline constexpr BoolParameter loopNoDub { "proto_loop_no_dub", "No Dub", false, 1 };
+// The wet channel's on/off (pedal: left footswitch, MIDI CC102). On by default.
+inline constexpr BoolParameter wetOn { "proto_wet_on", "Wet", true, 1 };
+// Dip switches (pp. 44-45; MIDI CC74, CC75) and the Loop Length toggle (p. 17; CC33).
+// Trails: switching the wet off lets its tail ring out instead of cutting it.
+inline constexpr BoolParameter trails { "proto_trails", "Trails", false, 1 };
+// Dry Kill: no clean signal at the output, even with the plugin bypassed.
+inline constexpr BoolParameter dryKill { "proto_dry_kill", "Dry Kill", false, 1 };
+// Half Loop: the always-listening loop holds half as much (like the first-generation pedal).
+inline constexpr BoolParameter loopHalf { "proto_loop_half", "Half Loop", false, 1 };
 
 #if TIMELOOPER_TUNING
 // PROTOTYPE-ONLY tuning knob (Tuning panel): how much the loop loses per overdubbed pass at
 // the bottom of Fade. Once chosen by ear, its value replaces Looper::defaultFloorDb and this
 // parameter is deleted.
 inline constexpr FloatParameter tuneFadeFloor { "proto_tune_fade_floor", "Fade Floor", -24.0f, -1.0f, -14.0f, 0.5f, "dB", 1 };
-inline constexpr std::array floats { &mix, &wetTime, &wetModify, &loopLength, &loopModify, &loopFade, &tuneFadeFloor };
+inline constexpr std::array floats { &mix, &wetTime, &wetModify, &loopLength, &loopModify, &loopFade, &tone, &levelBalance, &directLoop, &tuneFadeFloor };
 #else
-inline constexpr std::array floats { &mix, &wetTime, &wetModify, &loopLength, &loopModify, &loopFade };
+inline constexpr std::array floats { &mix, &wetTime, &wetModify, &loopLength, &loopModify, &loopFade, &tone, &levelBalance, &directLoop };
 #endif
 inline constexpr std::array stepped { &clock, &wetMode, &routing, &loopMode };
-inline constexpr std::array bools { &wetFreeze, &loopOn, &loopOverdub, &loopNoDub };
+inline constexpr std::array bools { &wetOn, &wetFreeze, &loopOn, &loopOverdub, &loopNoDub, &trails, &dryKill, &loopHalf };
 }

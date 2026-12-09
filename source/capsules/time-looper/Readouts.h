@@ -44,8 +44,49 @@ inline std::string percent (const char* prefix, float amount)
     return text;
 }
 
+inline std::string decibels (const char* prefix, float gain)
+{
+    char text[32];
+    std::snprintf (text, sizeof (text), "%s%.0f dB", prefix, 20.0 * std::log10 (std::max (static_cast<double> (gain), 1.0e-6)));
+    return text;
+}
+
 inline std::string describe (std::string_view id, const Settings& s, double tickHz)
 {
+    if (id == param::tone.id)
+    {
+        // Corner of each one-pole stage, at the current Clock.
+        const auto a = static_cast<double> (WetTone::coefficientFor (s.tone));
+        if (a >= 0.9999)
+            return "Open";
+        const auto hz = -std::log (1.0 - a) * tickHz / (2.0 * 3.14159265358979323846);
+        char text[32];
+        if (hz >= 1000.0)
+            std::snprintf (text, sizeof (text), "%.1f kHz", hz / 1000.0);
+        else
+            std::snprintf (text, sizeof (text), "%.0f Hz", hz);
+        return text;
+    }
+    if (id == param::levelBalance.id)
+    {
+        float wet = 1.0f, loop = 1.0f;
+        Capsule::balanceGains (s.balance, wet, loop);
+        if (wet >= 0.999f && loop >= 0.999f)
+            return "Even";
+        if (loop <= 0.0f)
+            return "Wet only";
+        if (wet <= 0.0f)
+            return "Loop only";
+        return wet < 1.0f ? decibels ("Wet ", wet) : decibels ("Loop ", loop);
+    }
+    if (id == param::directLoop.id)
+    {
+        if (s.direct <= 0.0f)
+            return "None";
+        if (s.direct >= 0.999f)
+            return "Unity";
+        return decibels ("", s.direct);
+    }
     if (id == param::wetTime.id)
     {
         switch (s.wetMode)
@@ -72,7 +113,7 @@ inline std::string describe (std::string_view id, const Settings& s, double tick
     }
     if (id == param::loopLength.id)
     {
-        const auto length = Looper::lengthFor (s.loopLength);
+        const auto length = Looper::lengthFor (s.loopLength, Looper::capacityFor (s.loopHalf));
         if (s.loopMode == LoopMode::tape)
             return seconds (length, tickHz);
         return "Slice " + seconds (Looper::sliceFor (length), tickHz);

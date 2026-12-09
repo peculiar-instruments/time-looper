@@ -9,7 +9,7 @@
 :root {
   color-scheme: dark;
   --design-w: 1000px;
-  --design-h: 620px;
+  --design-h: 750px;
   --serif: "PI Serif", "Cormorant Garamond", Georgia, serif;
   --sans: "PI Sans", system-ui, -apple-system, sans-serif;
   --enamel: #1d3a2a;
@@ -29,8 +29,8 @@
 }
 
 html, body { margin: 0; height: 100%; overflow: hidden; background: #2a160b; }
-body.tuning-build { --design-h: 700px; }
-body.tuning-build .faceplate { grid-template-rows: auto minmax(0, 1fr) auto auto; }
+body.tuning-build { --design-h: 830px; }
+body.tuning-build .faceplate { grid-template-rows: auto minmax(0, 1fr) auto auto auto; }
 
 .stage {
   width: var(--design-w);
@@ -56,7 +56,7 @@ body.tuning-build .faceplate { grid-template-rows: auto minmax(0, 1fr) auto auto
   box-sizing: border-box;
   padding: 16px 26px 22px;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
   gap: 16px;
   border-radius: 8px;
   background:
@@ -438,3 +438,13 @@ body.tuning-build .faceplate { grid-template-rows: auto minmax(0, 1fr) auto auto
 /* Small knobs under the Clock (Mix, Output Gain): smaller names so two fit side by side. */
 .clock-panel .control:not([data-param="proto_clock"]) .dial { width: 56px; height: 56px; }
 .clock-panel .control:not([data-param="proto_clock"]) > label { font-size: 12px; letter-spacing: .12em; }
+
+/* Options: the pedal's hidden options and dip switches. Smaller knobs, and the switches
+   stack three high in columns so more of them never widen the strip. */
+.panel.options { padding: 16px 10px 6px; }
+.panel.options .controls { justify-content: flex-start; gap: 18px; padding-left: 12px; }
+.panel.options .dial { width: 48px; height: 48px; margin: 6px 4px 2px; }
+.panel.options .control > label { font-size: 12px; letter-spacing: .12em; }
+.panel.options .buttons { grid-template-rows: repeat(3, auto); grid-auto-flow: column; gap: 6px 12px; margin-left: auto; }
+.panel.options .toggle { width: 112px; height: 24px; font-size: 11px; line-height: 24px; padding-left: 24px; }
+.panel.options .toggle::before { top: 7px; left: 8px; }

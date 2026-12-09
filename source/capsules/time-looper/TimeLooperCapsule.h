@@ -39,6 +39,52 @@ struct Settings
     float loopLength = 0.5f;
     LoopMode loopMode = LoopMode::tape;
     float loopModify = 0.69f;
+    bool loopHalf = false;
+    bool wetOn = true;
+    bool trails = false;
+    float tone = 1.0f;
+    float balance = 0.5f;
+    float direct = 0.0f;
+};
+
+// Tone (pedal hidden option, p. 15): a simple hi-cut on the wet, two one-pole lowpasses in
+// the tick domain, so like everything else its corner follows Clock. 100% is no filter at
+// all; the curve is a first guess, to settle by ear.
+class WetTone
+{
+public:
+    static float coefficientFor (float tone) noexcept
+    {
+        const auto closed = 1.0f - std::clamp (tone, 0.0f, 1.0f);
+        return std::exp2 (-6.0f * closed * std::sqrt (closed));
+    }
+
+    void reset (float tone) noexcept
+    {
+        coefficient = coefficientFor (tone);
+        l1 = l2 = r1 = r2 = 0.0f;
+    }
+
+    void process (float tone, float& left, float& right) noexcept
+    {
+        coefficient += 0.002f * (coefficientFor (tone) - coefficient);
+        if (coefficient >= 0.9999f)
+        {
+            l1 = l2 = left;
+            r1 = r2 = right;
+            return;
+        }
+        l1 += coefficient * (left - l1);
+        l2 += coefficient * (l1 - l2);
+        r1 += coefficient * (right - r1);
+        r2 += coefficient * (r1 - r2);
+        left = l2;
+        right = r2;
+    }
+
+private:
+    float coefficient = 1.0f;
+    float l1 = 0.0f, l2 = 0.0f, r1 = 0.0f, r2 = 0.0f;
 };
 
 // Everything that runs inside the tick domain. tick() runs once per Clock tick and
@@ -76,6 +122,12 @@ public:
         const auto loop = index (param::loopMode);
         settings.loopMode = loop == 0 ? LoopMode::env : loop == 2 ? LoopMode::stretch : LoopMode::tape;
         settings.loopModify = get (param::loopModify) / 100.0f;
+        settings.loopHalf = get (param::loopHalf) > 0.5f;
+        settings.wetOn = get (param::wetOn) > 0.5f;
+        settings.trails = get (param::trails) > 0.5f;
+        settings.tone = get (param::tone) / 100.0f;
+        settings.balance = get (param::levelBalance) / 100.0f;
+        settings.direct = get (param::directLoop) / 100.0f;
         return settings;
     }
 
@@ -89,6 +141,21 @@ public:
     static float mix (Get&& get) noexcept
     {
         return std::clamp (get (param::mix) / 100.0f, 0.0f, 1.0f);
+    }
+
+    // Dry Kill (pedal dip switch, p. 45): the level of the clean signal at the output, 0 or 1.
+    template <typename Get>
+    static float dryLevel (Get&& get) noexcept
+    {
+        return get (param::dryKill) > 0.5f ? 0.0f : 1.0f;
+    }
+
+    // Level Balance (p. 16): wet and loop are both at unity at noon; turning one way fades
+    // the other out.
+    static void balanceGains (float balance, float& wet, float& loop) noexcept
+    {
+        wet = std::clamp (2.0f * (1.0f - balance), 0.0f, 1.0f);
+        loop = std::clamp (2.0f * balance, 0.0f, 1.0f);
     }
 
     // Call after set(): starts from the current settings with no glides.
@@ -107,6 +174,11 @@ public:
         inputSend = target (Routing::input, true);
         loopSend = target (Routing::input, false);
         lastWetLeft = lastWetRight = 0.0f;
+        wetInGain = wetOutGain = settings.wetOn ? 1.0f : 0.0f;
+        wetSilenced = !settings.wetOn;
+        tone.reset (settings.tone);
+        balance = settings.balance;
+        direct = settings.direct;
         pushWet();
     }
 
@@ -117,6 +189,7 @@ public:
         looper.set (settings.loopOn, settings.loopMode, settings.loopModify);
         looper.setOverdub (settings.loopOverdub);
         looper.setFade (settings.loopFade, settings.loopNoDub, settings.fadeFloorDb);
+        looper.setHalf (settings.loopHalf);
     }
 
     bool isLoopWaiting() const noexcept { return looper.isWaiting(); }
@@ -138,12 +211,18 @@ public:
         looper.tick (inLeft + lastWetLeft, inRight + lastWetRight, inLeft, inRight, loopLeft, loopRight);
 
         // Routing only applies while both channels are on (pedal p. 8, p. 40): with the loop
-        // not playing, the wet hears the input. Sends crossfade, so switching never clicks.
-        const auto routing = looper.isPlaying() ? settings.routing : Routing::input;
+        // not playing, the wet hears the input, and with the wet off the loop is heard
+        // directly. Sends crossfade, so switching never clicks.
+        const auto routing = looper.isPlaying() && settings.wetOn ? settings.routing : Routing::input;
         inputSend = approach (inputSend, target (routing, true));
         loopSend = approach (loopSend, target (routing, false));
-        const auto wetInLeft = inputSend * inLeft + loopSend * loopLeft;
-        const auto wetInRight = inputSend * inRight + loopSend * loopRight;
+        // Wet on/off (left footswitch). Off, nothing new goes in. With Trails the tail rings
+        // out; without, the wet fades out in a few ms and is then cleared a chunk per tick,
+        // so switching it back on never brings back an old tail.
+        wetInGain = approach (wetInGain, settings.wetOn ? 1.0f : 0.0f);
+        wetOutGain = approach (wetOutGain, settings.wetOn || settings.trails ? 1.0f : 0.0f);
+        const auto wetInLeft = wetInGain * (inputSend * inLeft + loopSend * loopLeft);
+        const auto wetInRight = wetInGain * (inputSend * inRight + loopSend * loopRight);
 
         // Switching wet mode fades the wet out, swaps, and fades back in.
         // The mode that stops is then cleared a chunk per tick, so its old tail
@@ -169,23 +248,46 @@ public:
             if (mode != active)
                 clearStep (mode);
 
-        float wetLeft = 0.0f, wetRight = 0.0f;
-        switch (active)
+        if (!wetSilenced && wetOutGain <= 0.0f)
         {
-            case WetMode::delay: delay.tick (wetInLeft, wetInRight, wetLeft, wetRight); break;
-            case WetMode::slip: slip.tick (wetInLeft, wetInRight, wetLeft, wetRight); break;
-            case WetMode::reverb: reverb.tick (wetInLeft, wetInRight, wetLeft, wetRight); break;
+            wetSilenced = true;
+            startClear (active);
+        }
+        if (wetSilenced)
+        {
+            clearStep (active);
+            // Back on: stay silent until the clear has finished (a few ms at most).
+            if (wetOutGain > 0.0f && clearDone (active))
+                wetSilenced = false;
+            wetOutGain = wetSilenced ? 0.0f : wetOutGain;
+        }
+
+        float wetLeft = 0.0f, wetRight = 0.0f;
+        if (!wetSilenced)
+        {
+            switch (active)
+            {
+                case WetMode::delay: delay.tick (wetInLeft, wetInRight, wetLeft, wetRight); break;
+                case WetMode::slip: slip.tick (wetInLeft, wetInRight, wetLeft, wetRight); break;
+                case WetMode::reverb: reverb.tick (wetInLeft, wetInRight, wetLeft, wetRight); break;
+            }
+            tone.process (settings.tone, wetLeft, wetRight);
         }
 
         // Soft clip: close to linear at musical levels, holds the wet under 0 dBFS.
-        lastWetLeft = modeGain * softClip (wetLeft);
-        lastWetRight = modeGain * softClip (wetRight);
+        lastWetLeft = wetOutGain * modeGain * softClip (wetLeft);
+        lastWetRight = wetOutGain * modeGain * softClip (wetRight);
 
-        // A loop routed into the wet is heard only through it: "100% wet" (pedal p. 41).
-        // The direct loop fades with the send, so routing changes still crossfade.
-        const auto direct = 1.0f - loopSend;
-        outLeft = lastWetLeft + direct * loopLeft;
-        outRight = lastWetRight + direct * loopRight;
+        // A loop routed into the wet is heard only through it: "100% wet" (pedal p. 41),
+        // unless Direct blends some clean loop back in. The direct loop fades with the send,
+        // so routing changes still crossfade.
+        balance = glide (balance, settings.balance);
+        direct = glide (direct, settings.direct);
+        float wetLevel = 1.0f, loopLevel = 1.0f;
+        balanceGains (balance, wetLevel, loopLevel);
+        const auto heardLoop = loopLevel * ((1.0f - loopSend) + direct * loopSend);
+        outLeft = wetLevel * lastWetLeft + heardLoop * loopLeft;
+        outRight = wetLevel * lastWetRight + heardLoop * loopRight;
     }
 
 private:
@@ -194,6 +296,14 @@ private:
         if (input)
             return routing == Routing::loop ? 0.0f : 1.0f;
         return routing == Routing::input ? 0.0f : 1.0f;
+    }
+
+    // A per-tick glide that lands exactly on its goal (a plain one-pole stalls a hair short
+    // in float, which would leave the far end of Balance or Direct not quite silent).
+    static float glide (float value, float goal) noexcept
+    {
+        const auto next = value + smoothing * (goal - value);
+        return std::abs (goal - next) < 1.0e-4f ? goal : next;
     }
 
     static float approach (float value, float goal) noexcept
@@ -254,5 +364,11 @@ private:
     float modify = 0.5f;
     float inputSend = 1.0f;
     float loopSend = 0.0f;
+    float wetInGain = 1.0f;
+    float wetOutGain = 1.0f;
+    bool wetSilenced = false;
+    WetTone tone;
+    float balance = 0.5f;
+    float direct = 0.0f;
 };
 }
