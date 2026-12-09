@@ -141,12 +141,17 @@ public:
     // loop keeps nothing, so overdubbing replaces it with what you play (a pseudo-live
     // effect that tracks you more closely the higher Clock is). Both act only while
     // overdubbing.
-    void setFade (float fade, bool noDub) noexcept { keep = noDub ? 0.0f : keepFor (fade); }
+    void setFade (float fade, bool noDub, float floorDb = defaultFloorDb) noexcept { keep = noDub ? 0.0f : keepFor (fade, floorDb); }
 
-    // What a pass keeps for a Fade position 0..1. The minimum keeps a fifth (about -14 dB a
-    // pass, repeats like a short delay); the top keeps everything. A choice to confirm by ear.
-    static float keepFor (float fade) noexcept { return minimumKeep + (1.0f - minimumKeep) * std::clamp (fade, 0.0f, 1.0f); }
-    static constexpr float minimumKeep = 0.2f;
+    // What a pass keeps for a Fade position 0..1. At the minimum it loses `floorDb` a pass
+    // (default about -14 dB, repeats like a short delay); the top keeps everything. The
+    // floor is a guess the manual doesn't give: the Tuning panel's Fade Floor sets it by ear.
+    static constexpr float defaultFloorDb = -14.0f;
+    static float keepFor (float fade, float floorDb = defaultFloorDb) noexcept
+    {
+        const auto floor = std::pow (10.0f, std::min (floorDb, 0.0f) / 20.0f);
+        return floor + (1.0f - floor) * std::clamp (fade, 0.0f, 1.0f);
+    }
     bool isOverdubbing() const noexcept { return playing && dubGain > 0.0f; }
 
     // True while Loop is on but still gathering enough audio before it plays.

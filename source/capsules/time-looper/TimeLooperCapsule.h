@@ -34,6 +34,7 @@ struct Settings
     bool loopOn = false;
     bool loopOverdub = false;
     float loopFade = 1.0f;
+    float fadeFloorDb = Looper::defaultFloorDb;   // set by the prototype Tuning panel
     bool loopNoDub = false;
     float loopLength = 0.5f;
     LoopMode loopMode = LoopMode::tape;
@@ -68,6 +69,9 @@ public:
         settings.loopOverdub = get (param::loopOverdub) > 0.5f;
         settings.loopFade = get (param::loopFade) / 100.0f;
         settings.loopNoDub = get (param::loopNoDub) > 0.5f;
+#if TIMELOOPER_TUNING
+        settings.fadeFloorDb = get (param::tuneFadeFloor);
+#endif
         settings.loopLength = get (param::loopLength) / 100.0f;
         const auto loop = index (param::loopMode);
         settings.loopMode = loop == 0 ? LoopMode::env : loop == 2 ? LoopMode::stretch : LoopMode::tape;
@@ -112,7 +116,7 @@ public:
         requested = settings.wetMode;
         looper.set (settings.loopOn, settings.loopMode, settings.loopModify);
         looper.setOverdub (settings.loopOverdub);
-        looper.setFade (settings.loopFade, settings.loopNoDub);
+        looper.setFade (settings.loopFade, settings.loopNoDub, settings.fadeFloorDb);
     }
 
     bool isLoopWaiting() const noexcept { return looper.isWaiting(); }

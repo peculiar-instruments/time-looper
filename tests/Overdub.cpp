@@ -266,3 +266,29 @@ TEST_CASE ("No Dub replaces the loop with what is played while overdubbing", "[o
     CHECK (amplitudeAt (after, noteB) > 0.25);    // replaced by what was played
     CHECK (largestStep (after) < 1.2f * 0.3f * noteB + 0.01f);
 }
+
+TEST_CASE ("Fade's floor (the prototype tuning knob) sets the loss per pass at the bottom of Fade", "[overdub][fade]")
+{
+    CHECK (std::abs (20.0 * std::log10 (static_cast<double> (Looper::keepFor (0.0f)))) - 14.0 < 0.05);
+    for (const auto floorDb : { -24.0f, -14.0f, -6.0f, -1.0f })
+    {
+        CAPTURE (floorDb);
+        CHECK (std::abs (20.0 * std::log10 (static_cast<double> (Looper::keepFor (0.0f, floorDb))) - floorDb) < 0.05);
+        CHECK (Looper::keepFor (1.0f, floorDb) == 1.0f);   // the top never fades
+        CHECK (Looper::keepFor (0.5f, floorDb) > Looper::keepFor (0.0f, floorDb));
+    }
+
+    Run run (tapeOneX);
+    run.looper.setFade (0.0f, false, -6.0f);
+    run.play (3000);
+    const auto before = amplitudeAt (run.play (loopTicks), noteA);
+    run.looper.setOverdub (true);
+    run.play (2 * loopTicks);
+    run.looper.setOverdub (false);
+    run.play (1000);
+    const auto after = amplitudeAt (run.play (loopTicks), noteA);
+    const auto expected = before * 0.25;   // -6 dB twice
+    CAPTURE (before, after, expected);
+    CHECK (after > 0.8 * expected);
+    CHECK (after < 1.25 * expected + 0.005);
+}

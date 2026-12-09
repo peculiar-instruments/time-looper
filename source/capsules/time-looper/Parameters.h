@@ -2,6 +2,10 @@
 
 #include "../../params/Params.h"
 
+#ifndef TIMELOOPER_TUNING
+    #define TIMELOOPER_TUNING 0
+#endif
+
 // The time-looper capsule's parameter table.
 // PROTOTYPE IDs and ranges (playable prototype PR), not final.
 namespace timelooper::param
@@ -36,7 +40,15 @@ inline constexpr BoolParameter loopOverdub { "proto_loop_overdub", "Overdub", fa
 // Overdubbing replaces the loop instead of adding to it (pedal dip switch, MIDI CC77).
 inline constexpr BoolParameter loopNoDub { "proto_loop_no_dub", "No Dub", false, 1 };
 
+#if TIMELOOPER_TUNING
+// PROTOTYPE-ONLY tuning knob (Tuning panel): how much the loop loses per overdubbed pass at
+// the bottom of Fade. Once chosen by ear, its value replaces Looper::defaultFloorDb and this
+// parameter is deleted.
+inline constexpr FloatParameter tuneFadeFloor { "proto_tune_fade_floor", "Fade Floor", -24.0f, -1.0f, -14.0f, 0.5f, "dB", 1 };
+inline constexpr std::array floats { &mix, &wetTime, &wetModify, &loopLength, &loopModify, &loopFade, &tuneFadeFloor };
+#else
 inline constexpr std::array floats { &mix, &wetTime, &wetModify, &loopLength, &loopModify, &loopFade };
+#endif
 inline constexpr std::array stepped { &clock, &wetMode, &routing, &loopMode };
 inline constexpr std::array bools { &wetFreeze, &loopOn, &loopOverdub, &loopNoDub };
 }

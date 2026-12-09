@@ -8,6 +8,7 @@ const panels = {
   proto_wet_mode: "wet", proto_wet_time: "wet", proto_wet_modify: "wet", proto_wet_freeze: "wet",
   proto_loop_mode: "loop", proto_loop_on: "loop", proto_loop_overdub: "loop", proto_loop_fade: "loop", proto_loop_no_dub: "loop", proto_loop_length: "loop", proto_loop_modify: "loop",
   proto_clock: "global", proto_routing: "global", proto_mix: "global",
+  proto_tune_fade_floor: "tuning",
 };
 
 const place = (id, element) =>
@@ -30,8 +31,9 @@ const placeButton = (id, element) => {
 // describes them in real units ("375 ms", "Fwd +7 st", "Tape 1x"). They refresh when a
 // control they depend on moves.
 const describe = getNativeFunction("describeParameter");
-const described = ["proto_wet_time", "proto_wet_modify", "proto_loop_length", "proto_loop_modify", "proto_loop_fade"];
-const dependsOn = ["proto_clock", "proto_wet_mode", "proto_loop_mode"];
+const described = ["proto_wet_time", "proto_wet_modify", "proto_loop_length", "proto_loop_modify", "proto_loop_fade", "proto_tune_fade_floor"];
+const dependsOn = ["proto_clock", "proto_wet_mode", "proto_loop_mode", "proto_tune_fade_floor"].filter(id =>
+  (window.__JUCE__.initialisationData.rotaryParameters ?? []).some(p => p.id === id));
 const describedControls = [];
 
 const data = window.__JUCE__.initialisationData;
@@ -78,4 +80,10 @@ for (const id of data.toggleParameters ?? [])
   const setLoop = loop.setValue.bind(loop);
   loop.setValue = value => { setLoop(value); showArmed(); };
   showArmed();
+}
+
+// The prototype Tuning panel only exists in builds with tuning knobs.
+{
+  const tuning = document.querySelector("#tuning");
+  if (tuning && !tuning.querySelector(".controls").children.length) tuning.remove();
 }

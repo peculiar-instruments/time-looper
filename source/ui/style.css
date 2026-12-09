@@ -141,6 +141,11 @@ h2 {
   color: #ffe1ad;
 }
 
+/* Prototype-only tuning knobs: set apart so nobody mistakes them for the product. */
+.panel.tuning { border-style: dashed; border-color: #8a6a3a; }
+.panel.tuning h2 { color: #ffc46b; }
+.panel.tuning small { font-weight: 400; text-transform: none; letter-spacing: 0; color: #9aa6b0; }
+
 /* Overdub records while lit (red, like a record light); with the loop off it is armed. */
 #proto_loop_overdub[aria-pressed="true"] {
   border-color: #ff7a6b;
