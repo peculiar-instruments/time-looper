@@ -15,9 +15,11 @@ std::optional<juce::WebBrowserComponent::Resource> loadResource (const juce::Str
         int size = 0;
         const auto* data = reinterpret_cast<const std::byte*> (
             TimeLooperUI::getNamedResource (TimeLooperUI::namedResourceList[i], size));
-        const auto* mime = name.endsWith (".html") ? "text/html"
-                        : name.endsWith (".css") ? "text/css"
-                                                 : "text/javascript";
+        const auto* mime = name.endsWith (".html")  ? "text/html"
+                        : name.endsWith (".css")   ? "text/css"
+                        : name.endsWith (".png")   ? "image/png"
+                        : name.endsWith (".woff2") ? "font/woff2"
+                                                   : "text/javascript";
         return juce::WebBrowserComponent::Resource { { data, data + size }, mime };
     }
 
@@ -81,8 +83,13 @@ PluginEditor::PluginEditor (PluginProcessor& owner)
     for (std::size_t i = 0; i < toggles.size(); ++i)
         toggleAttachments.push_back (std::make_unique<juce::WebToggleButtonParameterAttachment> (*toggles[i], *toggleRelays[i], nullptr));
 
-    // The prototype Tuning panel adds one row.
-    setSize (760, TIMELOOPER_TUNING ? 640 : 520);
+    // The page is drawn at 960 x 600 (680 with the prototype Tuning panel) and scales to
+    // the window, so the window resizes at a fixed aspect ratio.
+    const auto width = 960, height = TIMELOOPER_TUNING ? 680 : 600;
+    setResizable (true, true);
+    setResizeLimits (width * 3 / 4, height * 3 / 4, width * 2, height * 2);
+    getConstrainer()->setFixedAspectRatio (static_cast<double> (width) / height);
+    setSize (width, height);
     browser->goToURL (juce::WebBrowserComponent::getResourceProviderRoot());
 }
 

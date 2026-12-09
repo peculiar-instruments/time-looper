@@ -2,12 +2,13 @@ import { getNativeFunction, getSliderState, getToggleState } from "./index.js";
 import { createRotaryControl } from "./rotary.js";
 import { createSwitchControl } from "./switch.js";
 import { createToggleControl } from "./toggle.js";
+import { createLoopDisplay } from "./display.js";
 
-// Which panel each control sits in. Anything unknown lands in the Timebase panel.
+// Which panel each control sits in. Anything unknown lands in the Clock column.
 const panels = {
   proto_wet_mode: "wet", proto_wet_time: "wet", proto_wet_modify: "wet", proto_wet_freeze: "wet",
   proto_loop_mode: "loop", proto_loop_on: "loop", proto_loop_overdub: "loop", proto_loop_fade: "loop", proto_loop_no_dub: "loop", proto_loop_length: "loop", proto_loop_modify: "loop",
-  proto_clock: "global", proto_routing: "global", proto_mix: "global",
+  proto_clock: "clock", proto_routing: "clock", proto_mix: "clock",
   proto_tune_fade_floor: "tuning",
 };
 
@@ -15,13 +16,13 @@ const panels = {
 // without the markup naming any parameter.
 const place = (id, element) => {
   element.dataset.param = id;
-  document.querySelector(`#${panels[id] ?? "global"} .controls`).append(element);
+  document.querySelector(`#${panels[id] ?? "clock"} .controls`).append(element);
 };
 
 // On/off buttons stack in one column at the end of their panel, like a row of footswitches,
 // so adding one (Overdub, No Dub) never pushes the panel wider.
 const placeButton = (id, element) => {
-  const controls = document.querySelector(`#${panels[id] ?? "global"} .controls`);
+  const controls = document.querySelector(`#${panels[id] ?? "clock"} .controls`);
   element.dataset.param = id;
   let column = controls.querySelector(".buttons");
   if (!column) {
@@ -87,8 +88,25 @@ for (const id of data.toggleParameters ?? [])
   showArmed();
 }
 
-// The prototype Tuning panel only exists in builds with tuning knobs.
+// The prototype Tuning panel only exists in builds with tuning knobs; those builds open
+// a taller window.
 {
   const tuning = document.querySelector("#tuning");
   if (tuning && !tuning.querySelector(".controls").children.length) tuning.remove();
+  else document.body.classList.add("tuning-build");
 }
+
+// The page is drawn at a fixed design size and scaled to fit the (resizable) window.
+{
+  const fit = () => {
+    const style = getComputedStyle(document.body);
+    const width = parseFloat(style.getPropertyValue("--design-w")), height = parseFloat(style.getPropertyValue("--design-h"));
+    document.documentElement.style.setProperty("--scale", String(Math.min(window.innerWidth / width, window.innerHeight / height)));
+  };
+  window.addEventListener("resize", fit);
+  fit();
+}
+
+const field = id => document.getElementById(`status-${id}`);
+createLoopDisplay(document.getElementById("scope"),
+  { loop: field("loop"), tags: field("tags"), length: field("length"), wet: field("wet"), clock: field("clock") });

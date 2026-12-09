@@ -1,403 +1,437 @@
-/* Peculiar Instruments panel: green enamel faceplate in walnut cheeks, brass and black
-   knurled knobs, cream engraving, amber jewel lamps. Layout: two horizontal rails (Wet,
-   Loop) beside one Timebase column, not a mirrored left/centre/right pedal face. */
+/* Time Looper, Peculiar Instruments. One light source, top left: the rendered knobs,
+   screws and every shadow and highlight in this sheet agree with it.
+   The page is laid out at a fixed design size and scaled to the window by app.js, so the
+   editor can be resized without anything reflowing. */
+@font-face { font-family: "PI Serif"; src: url("./serif-600.woff2") format("woff2"); font-weight: 600; }
+@font-face { font-family: "PI Serif"; src: url("./serif-700.woff2") format("woff2"); font-weight: 700; }
+@font-face { font-family: "PI Sans"; src: url("./sans-600.woff2") format("woff2"); font-weight: 600; }
+
 :root {
   color-scheme: dark;
-  --serif: "Didot", "Bodoni 72", "Bodoni MT", Georgia, "Times New Roman", serif;
-  --sans: system-ui, -apple-system, "Helvetica Neue", sans-serif;
+  --design-w: 960px;
+  --design-h: 600px;
+  --serif: "PI Serif", "Cormorant Garamond", Georgia, serif;
+  --sans: "PI Sans", system-ui, -apple-system, sans-serif;
   --enamel: #1d3a2a;
-  --enamel-deep: #142a1e;
-  --cream: #f6eed8;
-  --cream-dim: #d8cfb2;
-  --brass-hi: #f6e2a4;
+  --enamel-deep: #10241a;
+  --cream: #efe4c4;
+  --cream-dim: rgba(239, 228, 196, .62);
+  --rule: rgba(239, 228, 196, .38);
+  --brass-hi: #f8e6ad;
   --brass: #c9a352;
-  --brass-lo: #7a5820;
   --lamp: #ffb53a;
   --record: #ff5a3c;
-  --ink: #17130e;
+  --glass: #0b1510;
+  --trace: #ffcf7a;
   font-family: var(--sans);
-  background: #3b1f11;
+  background: #2a160b;
   color: var(--cream);
 }
 
-body { margin: 0; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #2a160b; }
+body.tuning-build { --design-h: 680px; }
+body.tuning-build .faceplate { grid-template-rows: auto 1fr auto auto; }
 
-/* Walnut cheeks: the window background, showing at both sides. */
+.stage {
+  width: var(--design-w);
+  height: var(--design-h);
+  transform-origin: 0 0;
+  transform: scale(var(--scale, 1));
+}
+
+/* Walnut cheeks either side of the faceplate. */
 .chassis {
-  height: 100vh;
+  height: 100%;
   box-sizing: border-box;
-  padding: 6px 8px;
+  padding: 8px 22px;
   background:
-    linear-gradient(90deg, rgba(0,0,0,.45), transparent 4%, transparent 96%, rgba(0,0,0,.45)),
-    repeating-linear-gradient(91deg, rgba(0,0,0,.18) 0 2px, transparent 2px 7px, rgba(255,190,140,.05) 7px 9px, transparent 9px 13px),
-    linear-gradient(#6a3a20, #4a2614);
+    linear-gradient(90deg, rgba(0,0,0,.55), transparent 2.2%, transparent 97.8%, rgba(0,0,0,.55)),
+    linear-gradient(180deg, rgba(255,220,180,.10), transparent 30%, rgba(0,0,0,.25)),
+    url("./walnut.png") 0 0 / 128px 512px;
 }
 
 .faceplate {
   position: relative;
   height: 100%;
   box-sizing: border-box;
-  padding: 10px 6px 12px;
+  padding: 16px 26px 22px;
   display: grid;
   grid-template-rows: auto 1fr auto;
-  gap: 12px;
-  border-radius: 10px;
+  gap: 16px;
+  border-radius: 8px;
   background:
-    radial-gradient(ellipse at 50% 40%, transparent 55%, rgba(0,0,0,.35)),
-    var(--enamel);
+    radial-gradient(ellipse 80% 70% at 30% 20%, rgba(255,255,255,.06), transparent 70%),
+    radial-gradient(ellipse at 50% 45%, transparent 60%, rgba(0,0,0,.30)),
+    url("./enamel.png") 0 0 / 256px 256px;
   box-shadow:
-    inset 0 0 0 5px var(--enamel),
-    inset 0 0 0 6px rgba(234,223,193,.28),
-    inset 0 1px 0 6px rgba(255,255,255,.04),
-    0 2px 8px rgba(0,0,0,.6);
+    inset 0 1px 0 rgba(255,255,255,.10),
+    inset 0 -1px 0 rgba(0,0,0,.4),
+    0 3px 10px rgba(0,0,0,.7);
 }
 
-/* Slotted brass screws in the corners. */
-.screw {
+/* Engraved hairline border, inset from the edge. */
+.faceplate::before {
   position: absolute;
-  width: 11px;
-  height: 11px;
-  border-radius: 50%;
-  background:
-    linear-gradient(var(--ink), var(--ink)) center / 100% 1.5px no-repeat,
-    radial-gradient(circle at 35% 30%, var(--brass-hi), var(--brass) 45%, var(--brass-lo));
-  box-shadow: 0 1px 2px rgba(0,0,0,.7);
+  inset: 9px;
+  content: "";
+  pointer-events: none;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  box-shadow: 0 1px 0 rgba(0,0,0,.35);
 }
-.screw.tl { top: 7px; left: 7px; transform: rotate(20deg); }
-.screw.tr { top: 7px; right: 7px; transform: rotate(-35deg); }
-.screw.bl { bottom: 7px; left: 7px; transform: rotate(70deg); }
-.screw.br { bottom: 7px; right: 7px; transform: rotate(5deg); }
 
-/* Header: maker, brass oval nameplate, model number. */
+.screw { position: absolute; width: 18px; height: 18px; filter: drop-shadow(1px 1.5px 1px rgba(0,0,0,.6)); }
+.screw.tl { top: 3px; left: 3px; transform: rotate(10deg); }
+.screw.tr { top: 3px; right: 3px; transform: rotate(80deg); }
+.screw.bl { bottom: 3px; left: 3px; transform: rotate(-35deg); }
+.screw.br { bottom: 3px; right: 3px; transform: rotate(55deg); }
+
+/* Header */
 .plate-row {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  gap: 16px;
+  gap: 20px;
+  padding: 0 14px;
 }
 
 .maker, .model {
-  font-family: var(--sans);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1.4;
-  letter-spacing: .12em;
+  font: 600 15px/1 var(--serif);
+  letter-spacing: .22em;
   text-transform: uppercase;
   color: var(--cream-dim);
 }
-.maker { padding-left: 22px; }
-.model { text-align: right; padding-right: 22px; }
+.model { text-align: right; }
+
+.badge {
+  margin-left: 8px;
+  padding: 2px 6px 1px;
+  border: 1px solid rgba(255,181,58,.55);
+  border-radius: 3px;
+  font: 600 9px/1 var(--sans);
+  letter-spacing: .14em;
+  color: var(--lamp);
+  vertical-align: 2px;
+}
 
 .nameplate {
   margin: 0;
-  padding: 7px 34px 6px;
+  padding: 8px 46px 7px;
   border-radius: 50%;
-  font-family: var(--serif);
-  font-size: 21px;
-  font-weight: 700;
-  letter-spacing: .1em;
+  font: 700 25px/1 var(--serif);
+  letter-spacing: .16em;
   text-transform: uppercase;
-  color: #2d1f0a;
-  text-shadow: 0 1px 0 rgba(255,244,210,.55);
-  background: radial-gradient(ellipse at 40% 30%, var(--brass-hi), var(--brass) 55%, #9c7a34);
+  color: #3a2808;
+  text-shadow: 0 1px 0 rgba(255,246,214,.7), 0 -1px 0 rgba(90,60,10,.35);
+  background:
+    repeating-linear-gradient(90deg, rgba(255,255,255,.05) 0 1px, transparent 1px 3px),
+    linear-gradient(170deg, var(--brass-hi), #d9b665 38%, #b38a3c 62%, #e3c47c 88%, #9d7631);
   box-shadow:
-    inset 0 0 0 2px #8a6a2c,
-    inset 0 0 0 3px rgba(255,240,200,.6),
-    0 2px 5px rgba(0,0,0,.55);
+    inset 0 0 0 1.5px #8a6a2c,
+    inset 0 0 0 3px rgba(255,240,200,.55),
+    0 2px 4px rgba(0,0,0,.6),
+    0 6px 14px rgba(0,0,0,.25);
 }
 
-.badge {
-  display: inline-block;
-  margin-top: 3px;
-  padding: 1px 6px;
-  border: 1px solid rgba(201,163,82,.7);
-  border-radius: 3px;
-  font-family: var(--sans);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: .08em;
-  color: var(--brass-hi);
-}
-
-/* Deck: Wet and Loop rails stacked on the left, Timebase column on the right. */
-.deck {
+/* Hero: the loop window and the Clock. */
+.hero {
   display: grid;
-  grid-template-columns: 1fr 162px;
-  grid-template-rows: 1fr 1fr;
-  gap: 16px 10px;
+  grid-template-columns: 1fr 196px;
+  gap: 18px;
   min-height: 0;
 }
 
-#wet { grid-area: 1 / 1; }
-#loop { grid-area: 2 / 1; }
-#global { grid-area: 1 / 2 / 3 / 3; }
+.window {
+  position: relative;
+  min-height: 0;
+  border-radius: 10px;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 90% 120% at 50% 100%, rgba(255,190,90,.07), transparent 60%),
+    var(--glass);
+  box-shadow:
+    inset 0 2px 6px rgba(0,0,0,.9),
+    inset 0 0 0 1px rgba(0,0,0,.8),
+    0 1px 0 rgba(255,255,255,.12),
+    0 0 0 3px #0c0a07,
+    0 0 0 4.5px var(--brass),
+    0 0 0 5.5px rgba(0,0,0,.6),
+    1px 2px 8px 5px rgba(0,0,0,.35);
+}
 
+/* Glass: a soft reflection from the same top-left light. */
+.window::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+  pointer-events: none;
+  background: linear-gradient(160deg, rgba(255,255,255,.07), transparent 35%);
+}
+
+#scope { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+.status {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font: 600 12px/1 var(--sans);
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: rgba(255,207,122,.78);
+  pointer-events: none;
+}
+.status.top { top: 13px; }
+.status.bottom { bottom: 12px; color: rgba(255,207,122,.5); }
+.status b { color: var(--trace); font-weight: 600; text-transform: none; letter-spacing: .04em; }
+#status-tags { display: flex; gap: 8px; }
+.tag { padding: 2px 6px 1px; border-radius: 3px; border: 1px solid currentColor; }
+.tag.rec { color: var(--record); }
+.tag.frozen { color: #9fd8ff; }
+
+/* Panels */
 .panel {
   position: relative;
-  padding: 16px 5px 6px;
-  border: 1px solid rgba(234,223,193,.55);
-  border-radius: 6px;
-  box-shadow: inset 0 0 0 3px var(--enamel), inset 0 0 0 4px rgba(234,223,193,.18);
-  background: linear-gradient(rgba(0,0,0,.08), rgba(0,0,0,.16));
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  box-shadow: 0 1px 0 rgba(0,0,0,.35), inset 0 1px 0 rgba(0,0,0,.35);
 }
 
-/* Section title as a cream tab sitting on the top rule. */
 .panel h2 {
   position: absolute;
-  top: -11px;
-  left: 14px;
+  top: -9px;
+  left: 50%;
+  transform: translateX(-50%);
   margin: 0;
-  padding: 1px 14px 0;
-  border-radius: 11px;
-  background: var(--cream);
-  color: var(--enamel-deep);
-  font-family: var(--sans);
-  font-size: 14px;
-  font-weight: 800;
-  line-height: 20px;
-  letter-spacing: .1em;
+  padding: 0 10px;
+  white-space: nowrap;
+  font: 700 15px/18px var(--serif);
+  letter-spacing: .24em;
   text-transform: uppercase;
+  color: var(--cream);
+  background: var(--enamel);
 }
 
-.timebase h2 { left: 50%; transform: translateX(-50%); }
+.clock-panel { border: none; box-shadow: none; }
+
+.deck {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 14px;
+}
+.deck .panel { padding: 18px 10px 8px; }
 
 .controls {
   height: 100%;
   display: flex;
-  gap: 2px;
   align-items: center;
-  justify-content: space-between;
-}
-
-.control {
-  display: grid;
+  justify-content: space-around;
   gap: 4px;
-  justify-items: center;
 }
 
-.control > label, .switch-name {
-  font-family: var(--sans);
-  font-size: 14px;
-  font-weight: 700;
-  letter-spacing: .05em;
-  text-transform: uppercase;
-  color: var(--cream);
-}
+/* A knob: rendered brass cap, engraved pointer and scale. */
+.control { position: relative; display: grid; justify-items: center; gap: 2px; }
 
-/* Knob: black knurled skirt, domed brass cap, pointer line, engraved scale outside. */
 .dial {
   position: relative;
-  width: 58px;
-  height: 58px;
-  margin: 9px;
+  width: 64px;
+  height: 64px;
+  margin: 8px 8px 4px;
   border-radius: 50%;
-  background:
-    radial-gradient(ellipse 20% 20% at 38% 34%, rgba(255,250,225,.75), transparent),
-    radial-gradient(circle closest-side, var(--brass-hi) 0, #dcb965 30%, #b38c3d 64%, var(--brass-lo) 90%, #3a2a10 96%, transparent 99%) center / 70% 70% no-repeat,
-    repeating-conic-gradient(#2c2823 0 4deg, #0e0c0a 4deg 8deg);
-  box-shadow: 0 3px 6px rgba(0,0,0,.6), inset 0 0 0 1px rgba(0,0,0,.7);
+  background: url("./knob.png") center / 112% 112% no-repeat;
   cursor: ns-resize;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
 }
 
+/* The pointer turns; the light on the brass doesn't. */
 .dial::before {
   position: absolute;
-  inset: 3px;
+  inset: 7%;
   content: "";
   border-radius: 50%;
   transform: rotate(var(--angle, 135deg));
-  background: linear-gradient(to bottom, var(--cream) 0 30%, var(--ink) 30% 100%) top center / 3px 46% no-repeat;
+  background: linear-gradient(to bottom, #20160a 0 100%) top center / 2.5px 40% no-repeat;
+  filter: drop-shadow(0 1px 0 rgba(255,240,200,.45));
 }
 
 .dial::after {
   position: absolute;
-  inset: -9px;
+  inset: -8px;
   content: "";
   border-radius: 50%;
   pointer-events: none;
-  background: repeating-conic-gradient(from -135.6deg, rgba(234,223,193,.85) 0 1.2deg, transparent 1.2deg var(--tick, 27deg));
+  background: repeating-conic-gradient(from -135.6deg, var(--cream-dim) 0 1.2deg, transparent 1.2deg var(--tick, 27deg));
   -webkit-mask:
-    radial-gradient(closest-side, transparent calc(100% - 5px), #000 calc(100% - 5px)),
+    radial-gradient(closest-side, transparent calc(100% - 4px), #000 calc(100% - 4px)),
     conic-gradient(from 136.5deg, transparent 0 87deg, #000 0);
   -webkit-mask-composite: source-in;
   mask:
-    radial-gradient(closest-side, transparent calc(100% - 5px), #000 calc(100% - 5px)),
+    radial-gradient(closest-side, transparent calc(100% - 4px), #000 calc(100% - 4px)),
     conic-gradient(from 136.5deg, transparent 0 87deg, #000 0);
   mask-composite: intersect;
 }
 
 .dial:focus { outline: none; }
-.dial:focus-visible { outline: 2px solid var(--brass-hi); outline-offset: 11px; }
+.dial:focus-visible::after { background: repeating-conic-gradient(from -135.6deg, var(--brass-hi) 0 1.2deg, transparent 1.2deg var(--tick, 27deg)); }
 
-/* The big one: Clock sets every time in the plugin. */
-[data-param="proto_clock"] .dial { width: 92px; height: 92px; margin: 11px; }
-[data-param="proto_clock"] .dial::after { inset: -11px; }
-[data-param="proto_clock"] > label { font-size: 16px; }
-
-/* Readout in a small recessed window. Fixed size, one line: a readout that changes
-   length ("24 ms" to "Stretch Rev 1.5x") must never resize the knob or the panel. */
-.rotary-value, .rotary-entry {
-  box-sizing: border-box;
-  width: 118px;
-  height: 24px;
-  padding: 1px 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  border: 1px solid rgba(234,223,193,.14);
-  border-radius: 3px;
-  background: rgba(0,0,0,.28);
-  box-shadow: inset 0 1px 2px rgba(0,0,0,.5);
-  color: var(--brass-hi);
-  font: 600 14px var(--sans);
-  font-variant-numeric: tabular-nums;
-  text-align: center;
-}
-
-[data-param="proto_mix"] .rotary-value, [data-param="proto_mix"] .rotary-entry { width: 70px; }
-
-.rotary-value { cursor: text; }
-.rotary-entry { border-color: var(--brass); outline: none; }
-.rotary-entry[aria-invalid="true"] { border-color: var(--record); }
-
-/* Timebase column: Clock on top, Mix and Routing side by side under it. */
-.timebase .controls {
-  flex-wrap: wrap;
-  align-content: space-evenly;
-  justify-content: space-around;
-  gap: 0;
-}
-.timebase [data-param="proto_clock"] { order: -1; flex-basis: 100%; }
-.timebase [data-param="proto_mix"] .dial { margin: 9px 6px; }
-
-/* A rail's mode switch leads it: it decides what the knobs beside it mean. */
-.rail .switch-control { order: -1; }
-
-/* On/off buttons: enamel push buttons in a brass bezel, each with a jewel lamp. */
-.buttons {
-  display: grid;
-  gap: 7px;
-  align-content: center;
-}
-
-.buttons .control { gap: 0; }
-
-.toggle {
-  position: relative;
-  width: 94px;
-  padding: 6px 2px 5px 22px;
-  border: 1px solid var(--brass);
-  border-radius: 14px;
-  background: linear-gradient(#2e2c25, #12110d);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 2px 3px rgba(0,0,0,.5);
-  color: var(--cream);
-  font: 700 13px var(--sans);
-  letter-spacing: .04em;
-  text-align: left;
+/* Engraved name; while the knob is touched, its value takes the name's place. */
+.control > label {
+  font: 700 14px/18px var(--serif);
+  letter-spacing: .16em;
   text-transform: uppercase;
-  cursor: pointer;
+  color: var(--cream);
+  text-shadow: 0 1px 0 rgba(0,0,0,.45);
+  transition: opacity .12s;
 }
 
-.toggle::before {
+.rotary-value, .rotary-entry {
   position: absolute;
-  top: 50%;
-  left: 7px;
-  width: 10px;
-  height: 10px;
-  margin-top: -5px;
-  content: "";
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 35%, #6a4a20, #2a1a08);
-  box-shadow: inset 0 0 0 1px rgba(0,0,0,.6);
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  min-width: 70px;
+  height: 18px;
+  padding: 0 6px;
+  border: none;
+  border-radius: 3px;
+  background: var(--glass);
+  box-shadow: 0 0 0 1px rgba(201,163,82,.55);
+  color: var(--trace);
+  font: 600 12px/18px var(--sans);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .12s;
 }
 
-.toggle:active { transform: translateY(1px); }
-.toggle:focus { outline: none; }
-.toggle:focus-visible { outline: 2px solid var(--brass-hi); outline-offset: 2px; }
+.control:hover > .rotary-value,
+.control:has(.dial:active) > .rotary-value,
+.control:has(.dial:focus-visible) > .rotary-value { opacity: 1; pointer-events: auto; cursor: text; }
+.control:hover > label,
+.control:has(.dial:active) > label,
+.control:has(.dial:focus-visible) > label { opacity: 0; }
+.rotary-entry:not([hidden]) { opacity: 1; pointer-events: auto; outline: none; }
+.rotary-entry[aria-invalid="true"] { box-shadow: 0 0 0 1px var(--record); }
 
-.toggle[aria-pressed="true"] { color: #fff1d0; }
-.toggle[aria-pressed="true"]::before {
-  background: radial-gradient(circle at 35% 35%, #fff2c8, var(--lamp) 55%, #c06a00);
-  box-shadow: 0 0 6px 1px var(--lamp), 0 0 14px rgba(255,181,58,.45);
+/* The Clock column: one large knob, its value always shown since it sets every time,
+   then Mix and Routing side by side under it. */
+.clock-panel .controls { flex-wrap: wrap; align-content: space-between; justify-content: space-around; gap: 0; }
+[data-param="proto_clock"] { flex-basis: 100%; order: -2; }
+[data-param="proto_clock"] .dial { width: 118px; height: 118px; margin: 12px 12px 6px; background-image: url("./knob-large.png"); }
+[data-param="proto_clock"] .dial::after { inset: -12px; }
+[data-param="proto_clock"] .dial::before { background-size: 3.5px 40%; }
+[data-param="proto_clock"] > label { font-size: 18px; letter-spacing: .3em; }
+[data-param="proto_clock"] > label, [data-param="proto_clock"] > .rotary-value { opacity: 1; }
+[data-param="proto_clock"] > .rotary-value { position: static; transform: none; margin-top: 4px; }
+[data-param="proto_clock"]:hover > label { opacity: 1; }
+
+/* Mode switches lead their section. */
+.deck .panel .switch-control { order: -1; }
+.switch-control { display: grid; gap: 6px; justify-items: center; }
+.switch-name {
+  font: 700 12px/1 var(--serif);
+  letter-spacing: .18em;
+  text-transform: uppercase;
+  color: var(--cream-dim);
 }
-
-/* Overdub records while lit (red, like a record light); with the loop off it is armed
-   and blinks. */
-#proto_loop_overdub[aria-pressed="true"]::before {
-  background: radial-gradient(circle at 35% 35%, #ffd8cc, var(--record) 55%, #a01800);
-  box-shadow: 0 0 6px 1px var(--record), 0 0 14px rgba(255,90,60,.45);
-}
-#proto_loop_overdub[aria-pressed="true"][data-armed="true"]::before { animation: armed 1s steps(2, jump-none) infinite; }
-@keyframes armed { 50% { background: #3a1408; box-shadow: none; } }
-
-/* Three-way toggle switch (Wet Mode, Routing, Loop Mode): chrome bat lever in a black
-   slot with a brass rim, position names engraved beside it. */
-.switch-control { gap: 6px; }
-
-.switch-body {
-  display: flex;
-  gap: 6px;
-  align-items: stretch;
-}
-
+.switch-body { display: flex; gap: 7px; align-items: stretch; }
 .switch-slot {
   position: relative;
-  width: 18px;
-  height: 64px;
-  border: 1px solid var(--brass);
-  border-radius: 9px;
-  background: linear-gradient(90deg, #050404, #1c1915 50%, #050404);
-  box-shadow: inset 0 1px 3px rgba(0,0,0,.9), 0 0 0 2px rgba(0,0,0,.35);
+  width: 14px;
+  height: 60px;
+  border-radius: 7px;
+  background: linear-gradient(90deg, #030303, #1a1713 50%, #030303);
+  box-shadow: inset 0 1px 3px rgba(0,0,0,.95), 0 1px 0 rgba(255,255,255,.12), 0 0 0 1.5px #8a6a2c;
   cursor: pointer;
 }
-
 .switch-lever {
   position: absolute;
-  left: 1px;
-  width: 16px;
-  height: 20px;
+  left: 0;
+  width: 14px;
+  height: 18px;
   padding: 0;
   border: none;
-  border-radius: 8px;
-  background: radial-gradient(ellipse at 35% 30%, #ffffff, #c9ced2 40%, #6d757b 90%);
-  box-shadow: 0 2px 3px rgba(0,0,0,.7);
+  border-radius: 7px;
+  background: radial-gradient(ellipse at 35% 28%, #ffffff, #d5d9dc 35%, #7b838a 85%);
+  box-shadow: 1px 2px 3px rgba(0,0,0,.75);
   cursor: pointer;
   transition: top .08s ease-out;
 }
-
 .switch-lever[data-position="0"] { top: 1px; }
 .switch-lever[data-position="1"] { top: 21px; }
 .switch-lever[data-position="2"] { top: 41px; }
 .switch-lever:focus-visible { outline: 2px solid var(--brass-hi); outline-offset: 2px; }
-
-.switch-names {
-  display: grid;
-  grid-template-rows: repeat(3, 1fr);
-}
-
+.switch-names { display: grid; grid-template-rows: repeat(3, 1fr); }
 .switch-option {
   padding: 0 2px;
   border: none;
   background: transparent;
   color: var(--cream-dim);
-  font: 500 13px var(--sans);
-  letter-spacing: .02em;
+  font: 600 13px/1 var(--serif);
+  letter-spacing: .12em;
   text-align: left;
   text-transform: uppercase;
   cursor: pointer;
 }
+.switch-option[aria-checked="true"] { color: var(--brass-hi); text-shadow: 0 0 8px rgba(255,181,58,.35); }
 
-.switch-option[aria-checked="true"] {
-  color: var(--brass-hi);
-  font-weight: 800;
-  text-shadow: 0 0 6px rgba(255,181,58,.35);
+/* Buttons: brass bezel, jewel lamp. */
+.buttons { display: grid; gap: 8px; align-content: center; }
+.buttons .control { gap: 0; }
+.toggle {
+  position: relative;
+  width: 104px;
+  height: 28px;
+  padding: 0 4px 0 26px;
+  border: none;
+  border-radius: 14px;
+  background: linear-gradient(#25221c, #0d0c09);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.10),
+    0 0 0 1.5px #8a6a2c,
+    0 0 0 2.5px rgba(255,236,180,.25),
+    1px 2px 4px rgba(0,0,0,.6);
+  color: var(--cream);
+  font: 700 13px/28px var(--serif);
+  letter-spacing: .16em;
+  text-align: left;
+  text-transform: uppercase;
+  cursor: pointer;
 }
+.toggle::before {
+  position: absolute;
+  top: 9px;
+  left: 9px;
+  width: 10px;
+  height: 10px;
+  content: "";
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #5c4020, #1f1305);
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,.6);
+}
+.toggle:active { transform: translateY(1px); }
+.toggle:focus { outline: none; }
+.toggle:focus-visible { box-shadow: 0 0 0 2px var(--brass-hi); }
+.toggle[aria-pressed="true"] { color: #fff3d6; }
+.toggle[aria-pressed="true"]::before {
+  background: radial-gradient(circle at 35% 35%, #fff4cf, var(--lamp) 55%, #b86200);
+  box-shadow: 0 0 6px 1px var(--lamp), 0 0 16px rgba(255,181,58,.5);
+}
+#proto_loop_overdub[aria-pressed="true"]::before {
+  background: radial-gradient(circle at 35% 35%, #ffd8cc, var(--record) 55%, #a01800);
+  box-shadow: 0 0 6px 1px var(--record), 0 0 16px rgba(255,90,60,.5);
+}
+#proto_loop_overdub[aria-pressed="true"][data-armed="true"]::before { animation: armed 1s steps(2, jump-none) infinite; }
+@keyframes armed { 50% { background: #3a1408; box-shadow: none; } }
 
-/* Prototype-only tuning knobs: dashed rule, set apart so nobody mistakes them for the
-   product. */
-.panel.tuning { border-style: dashed; border-color: rgba(255,181,58,.6); box-shadow: none; }
-.panel.tuning h2 { background: var(--lamp); color: var(--ink); }
-.panel.tuning h2 small { font: 600 12px var(--sans); letter-spacing: .04em; text-transform: none; }
-.panel.tuning .controls { justify-content: flex-start; gap: 18px; padding-left: 8px; }
+/* Prototype-only tuning knobs. */
+.panel.tuning { border-style: dashed; border-color: rgba(255,181,58,.6); box-shadow: none; padding: 16px 10px 6px; }
+.panel.tuning h2 { color: var(--lamp); left: 70px; }
+.panel.tuning h2 small { font: 600 11px var(--sans); letter-spacing: .06em; text-transform: none; }
+.panel.tuning .controls { justify-content: flex-start; padding-left: 12px; }
