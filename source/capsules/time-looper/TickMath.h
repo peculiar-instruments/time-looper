@@ -91,6 +91,9 @@ class Allpass
 public:
     explicit Allpass (int length) : line (length + 1), delay (length) {}
 
+    // Change the delay (ticks), up to the length it was built with.
+    void setDelay (int ticks) noexcept { delay = std::clamp (ticks, 1, line.capacity() - 1); }
+
     float process (float input, float gain) noexcept
     {
         const auto delayed = line.read (delay - 1);
