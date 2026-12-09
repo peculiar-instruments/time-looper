@@ -9,10 +9,13 @@ namespace timelooper
 // an orthogonal matrix), so the response stays dense and even instead of the deep
 // comb notches a plain multi-tap cluster puts in a steady tone.
 //
-// Time sets the size (line lengths) and the decay. Modify is the smear: allpass
-// diffusers at the input and inside every line. At minimum the lines stay clearly
-// separate echoes; at maximum they blur into a wash. Freeze stops the input and holds
-// the tail (the matrix keeps its energy, nothing decays).
+// Time sets the size (line lengths) and the decay. Modify is the smear (pedal p. 24:
+// "leave at min for multi-tap delay, crank to max for reverb"). It does two things at
+// once: it turns up the mixing between the lines (at min each line recirculates on its
+// own, so you hear four separate trains of echoes; at max every echo feeds all four lines,
+// a dense reverb) and it turns up allpass diffusers at the input and inside every line,
+// sized with the lines, which blur each echo into the next. Freeze stops the input and
+// holds the tail (the mixing stays energy-preserving, nothing decays).
 //
 // Constants are first guesses, to be tuned against the pedal's reverb reference clips.
 class WetReverb
@@ -29,11 +32,17 @@ public:
     // 0 dBFS by the capsule's output soft clip. Set by ear later.
     static constexpr float outputLevel = 0.46f;
 
+    // The diffuser inside each line is this share of the line's length, so the blur scales
+    // with the room: a few ms in a small one, tens of ms in a big one.
+    static constexpr float inLineShare = 0.17f;
+    static constexpr int inLineMaximum = static_cast<int> (inLineShare * static_cast<float> (maximumSize)) + 2;
+
+
     WetReverb()
         : lines { TickLine (maximumSize + 2), TickLine (maximumSize + 2), TickLine (maximumSize + 2), TickLine (maximumSize + 2) },
-          inputLeft { Allpass (89), Allpass (211) },
-          inputRight { Allpass (97), Allpass (233) },
-          inLine { Allpass (113), Allpass (167), Allpass (223), Allpass (307) }
+          inputLeft { Allpass (89), Allpass (211), Allpass (347), Allpass (557) },
+          inputRight { Allpass (97), Allpass (233), Allpass (373), Allpass (587) },
+          inLine { Allpass (inLineMaximum), Allpass (inLineMaximum), Allpass (inLineMaximum), Allpass (inLineMaximum) }
     {
     }
 
@@ -57,7 +66,8 @@ public:
     {
         damped.fill (0.0f);
         return clearing.step (lines[0], lines[1], lines[2], lines[3],
-                              inputLeft[0], inputLeft[1], inputRight[0], inputRight[1],
+                              inputLeft[0], inputLeft[1], inputLeft[2], inputLeft[3],
+                              inputRight[0], inputRight[1], inputRight[2], inputRight[3],
                               inLine[0], inLine[1], inLine[2], inLine[3]);
     }
 
@@ -76,7 +86,17 @@ public:
     {
         targetSize = sizeFor (time);
         decay = decayFor (time);
-        smear = 0.72f * modify;
+        const auto amount = std::clamp (modify, 0.0f, 1.0f);
+        const auto shaped = amount * std::sqrt (amount);   // amount^1.5
+        inputDiffusion = 0.7f * shaped;
+        lineDiffusion = 0.62f * shaped;
+        // Mixing between the lines: a rotation of each pair by up to 45 degrees, which at the
+        // top is the full Hadamard mix. Rotations keep the energy for any amount.
+        // Shaped (amount^2.5), so the echoes thicken evenly across the knob rather than all
+        // at the start: any mixing at all quickly makes the echoes dense.
+        const auto angle = 0.78539816f * amount * amount * std::sqrt (amount);
+        mixCos = std::cos (angle);
+        mixSin = std::sin (angle);
         // A longer decay piles up more energy, so turn the output down to keep the level
         // about the same at every Time (1 at the middle setting).
         levelCompensation = std::pow (std::sqrt (1.0f - decay * decay) / 0.8f, 0.7f);
@@ -89,15 +109,17 @@ public:
         size += 0.0005f * (targetSize - size);
 
         // Input diffusion (Modify), then feed the lines: left into 0 and 2, right into 1 and 3.
+
         auto diffusedLeft = inL;
         auto diffusedRight = inR;
         for (auto& stage : inputLeft)
-            diffusedLeft = stage.process (diffusedLeft, smear);
+            diffusedLeft = stage.process (diffusedLeft, inputDiffusion);
         for (auto& stage : inputRight)
-            diffusedRight = stage.process (diffusedRight, smear);
+            diffusedRight = stage.process (diffusedRight, inputDiffusion);
         const std::array<float, lineCount> feed { diffusedLeft, diffusedRight, diffusedLeft, diffusedRight };
 
-        // Read the line ends, damp them, and mix with an orthogonal 4x4 (Hadamard / 2).
+        // Read the line ends, damp them, and mix them by the smear amount: two layers of
+        // pair rotations (0-1, 2-3, then 0-2, 1-3). None at min, full Hadamard / 2 at max.
         std::array<float, lineCount> end {};
         const auto damping = frozen ? 1.0f : 0.55f;
         for (std::size_t i = 0; i < lineCount; ++i)
@@ -105,12 +127,16 @@ public:
             const auto length = std::max (1, static_cast<int> (lineShare[i] * size));
             damped[i] += damping * (lines[i].read (length) - damped[i]);
             end[i] = damped[i];
+            inLine[i].setDelay (static_cast<int> (inLineShare * static_cast<float> (length)));
         }
+        const auto c = mixCos, s = mixSin;
+        const std::array<float, lineCount> first {
+            c * end[0] + s * end[1], s * end[0] - c * end[1],
+            c * end[2] + s * end[3], s * end[2] - c * end[3],
+        };
         const std::array<float, lineCount> mixed {
-            0.5f * (end[0] + end[1] + end[2] + end[3]),
-            0.5f * (end[0] - end[1] + end[2] - end[3]),
-            0.5f * (end[0] + end[1] - end[2] - end[3]),
-            0.5f * (end[0] - end[1] - end[2] + end[3]),
+            c * first[0] + s * first[2], c * first[1] + s * first[3],
+            s * first[0] - c * first[2], s * first[1] - c * first[3],
         };
 
         // Each line loses the same share per second of delay, so a longer line decays by more per pass.
@@ -118,7 +144,7 @@ public:
         for (std::size_t i = 0; i < lineCount; ++i)
         {
             const auto gain = frozen ? 1.0f : std::pow (decay, lineShare[i]);
-            const auto smeared = inLine[i].process (mixed[i], smear);
+            const auto smeared = inLine[i].process (mixed[i], lineDiffusion);
             lines[i].write (softClip (input * feed[i] + gain * smeared));
         }
 
@@ -130,14 +156,18 @@ public:
 
 private:
     std::array<TickLine, lineCount> lines;
-    std::array<Allpass, 2> inputLeft, inputRight;
+    // Short input diffusers (1.4 to 9 ms at the top Clock step): long allpasses ring as
+    // echoes of their own, so the input blur stays short and the in-line ones scale.
+    std::array<Allpass, 4> inputLeft, inputRight;
     std::array<Allpass, lineCount> inLine;
     ChunkedClear clearing;
     std::array<float, lineCount> damped {};
     float size = minimumSize;
     float targetSize = minimumSize;
     float decay = 0.6f;
-    float smear = 0.36f;
+    float inputDiffusion = 0.35f;
+    float lineDiffusion = 0.31f;
+    float mixCos = 0.92387953f, mixSin = 0.38268343f;
     float levelCompensation = 1.0f;
     bool frozen = false;
 };
