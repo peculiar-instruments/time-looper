@@ -7,26 +7,44 @@
 
 namespace timelooper
 {
-// Always-recording loop buffer with Tape playback.
+enum class LoopMode { tape = 0, stretch = 1, env = 2 };
+
+// Always-recording loop buffer with three playback modes (Tape, Stretch, Env).
 //
 // While the loop is not playing it records every tick into a fixed 64,000-tick
 // buffer (about 1 s at the top Clock step, 32 s at the lowest). Turning the loop on
-// plays what just happened: the last Length ticks before that moment. Recording
-// pauses while it plays (no overdub yet) and resumes after it fades out.
+// plays what just happened. Recording pauses while it plays (no overdub yet) and
+// resumes after it fades out.
 //
-// If Loop is on but there is not yet a full Length of audio (just after loading a
-// project saved with Loop on, or engaging right after start), it keeps recording
-// until there is, then starts looping. So Loop on is never silent.
+// If Loop is on but there is not yet enough audio (just after loading a project saved
+// with Loop on, or engaging right after start), it keeps recording until there is, then
+// starts looping. So Loop on is never silent.
+//
+//  Tape:    the last Length ticks, played at the Tape speed (pedal pp. 30-31).
+//  Stretch: granular time stretch of the snapshot (pp. 34-35). Length = grain size,
+//           Stretch = how fast the grain start moves through the loop (none, 1.5x, 2x, 4x,
+//           stalled) forward or reverse. Grains play at normal speed, so no pitch change.
+//  Env:     plays the loop; while the input is above a threshold it repeats the current
+//           slice instead (pp. 32-33). Length = slice size, sensitivity = threshold.
+//
+// All of it runs per tick on the loop buffer: no added latency, no allocation.
 class Looper
 {
 public:
     static constexpr int bufferTicks = 64000;
     static constexpr int minimumTicks = 256;
+    static constexpr int maximumSliceTicks = 16000;
     static constexpr int edgeTicks = 32;      // short fade at the loop boundary (declick)
     static constexpr float fadeStep = 1.0f / 512.0f;
+    static constexpr float modeFadeStep = 1.0f / 256.0f;
+    static constexpr float holdFadeStep = 1.0f / 64.0f;
 
-    // Tape speeds for the Modify control, left to right.
+    // Tape speeds for the Tape control, left to right.
     static constexpr std::array<float, 8> speeds { -4.0f, -2.0f, -1.0f, -0.5f, 0.5f, 1.0f, 2.0f, 4.0f };
+
+    // Stretch control, left to right: reverse none ... stalled at noon ... forward none.
+    // Value = grain start movement per tick (1 = no stretch, 0 = stalled, negative = reverse).
+    static constexpr std::array<float, 9> stretchRates { -1.0f, -1.0f / 1.5f, -0.5f, -0.25f, 0.0f, 0.25f, 0.5f, 1.0f / 1.5f, 1.0f };
 
     Looper()
     {
@@ -42,31 +60,47 @@ public:
         playing = false;
         gain = 0.0f;
         position = 0.0;
+        envelope = 0.0f;
+        holding = false;
+        holdGain = 0.0f;
+        modeGain = 1.0f;
+        shown = requestedMode;
     }
 
-    // lengthAmount 0..1, speedIndex into speeds.
-    void set (bool on, float lengthAmount, int speedIndex) noexcept
+    // lengthAmount 0..1, speedIndex into speeds, stretchIndex into stretchRates,
+    // sensitivity 0..1 (1 = triggers on the quietest input).
+    void set (bool on, float lengthAmount, int speedIndex, LoopMode mode = LoopMode::tape, int stretchIndex = 8, float sensitivity = 0.5f) noexcept
     {
         engaged = on;
         speed = speeds[static_cast<std::size_t> (std::clamp (speedIndex, 0, static_cast<int> (speeds.size()) - 1))];
+        stretchRate = stretchRates[static_cast<std::size_t> (std::clamp (stretchIndex, 0, static_cast<int> (stretchRates.size()) - 1))];
         const auto shaped = lengthAmount * lengthAmount;
         length = std::clamp (static_cast<int> (static_cast<float> (minimumTicks) + shaped * static_cast<float> (bufferTicks - minimumTicks)),
                              minimumTicks, bufferTicks);
+        sliceTicks = std::clamp (length / 4, minimumTicks, maximumSliceTicks);
+        const auto open = 1.0f - std::clamp (sensitivity, 0.0f, 1.0f);
+        threshold = 0.002f + 0.3f * open * open;
+        requestedMode = mode;
+        if (!playing)
+            shown = mode;
     }
 
-    // True while Loop is on but still gathering a full Length before it plays.
+    // True while Loop is on but still gathering enough audio before it plays.
     bool isWaiting() const noexcept { return engaged && !playing; }
     bool isPlaying() const noexcept { return playing; }
 
     void tick (float inLeft, float inRight, float& outLeft, float& outRight) noexcept
     {
-        if (!playing && engaged && recorded >= length)
+        if (!playing && engaged && recorded >= ticksNeeded())
         {
             // Snapshot "what just happened".
             endIndex = writeIndex;
             available = recorded;
             position = 0.0;
             playing = true;
+            modeGain = 1.0f;
+            shown = requestedMode;
+            startMode();
         }
 
         if (!playing)
@@ -87,30 +121,190 @@ public:
             return;
         }
 
-        const auto window = std::min (length, available);
-        const auto span = static_cast<double> (window);
-        position = std::fmod (position, span);
-        if (position < 0.0)
-            position += span;
+        // Changing the loop mode fades out, restarts the new mode from the current spot, fades in.
+        if (requestedMode != shown)
+        {
+            modeGain -= modeFadeStep;
+            if (modeGain <= 0.0f)
+            {
+                modeGain = 0.0f;
+                shown = requestedMode;
+                startMode();
+            }
+        }
+        else if (modeGain < 1.0f)
+        {
+            modeGain = std::min (1.0f, modeGain + modeFadeStep);
+        }
 
-        // Read with linear interpolation between ticks.
-        const auto whole = static_cast<int> (position);
-        const auto fraction = static_cast<float> (position - whole);
-        const auto start = endIndex - window;
-        const auto a = wrap (start + whole);
-        const auto b = wrap (start + (whole + 1 == window ? 0 : whole + 1));
-
-        const auto edge = std::min ({ 1.0f,
-                                      static_cast<float> (position) / static_cast<float> (edgeTicks),
-                                      static_cast<float> (span - position) / static_cast<float> (edgeTicks) });
-        const auto level = gain * edge;
-        outLeft = level * (left[a] + fraction * (left[b] - left[a]));
-        outRight = level * (right[a] + fraction * (right[b] - right[a]));
-
-        position += static_cast<double> (speed);
+        float l = 0.0f, r = 0.0f;
+        switch (shown)
+        {
+            case LoopMode::tape: tickTape (l, r); break;
+            case LoopMode::stretch: tickStretch (l, r); break;
+            case LoopMode::env: tickEnv (inLeft, inRight, l, r); break;
+        }
+        const auto level = gain * modeGain;
+        outLeft = level * l;
+        outRight = level * r;
     }
 
 private:
+    struct Grain
+    {
+        double start = 0.0;
+        int length = 1024;
+        int phase = 0;
+    };
+
+    int ticksNeeded() const noexcept
+    {
+        return requestedMode == LoopMode::tape ? length : std::min (bufferTicks, 2 * sliceTicks);
+    }
+
+    int window() const noexcept
+    {
+        return shown == LoopMode::tape ? std::min (length, available) : available;
+    }
+
+    int currentSlice() const noexcept
+    {
+        return std::clamp (sliceTicks, 16, std::max (16, available / 2));
+    }
+
+    // Starts the shown mode from the current play position.
+    void startMode() noexcept
+    {
+        const auto span = static_cast<double> (window());
+        position = std::fmod (position, span);
+        if (position < 0.0)
+            position += span;
+        if (shown == LoopMode::stretch)
+        {
+            const auto g = currentSlice();
+            grains[0] = { position, g, 0 };
+            grains[1] = { position, g, g / 2 };
+        }
+        else if (shown == LoopMode::env)
+        {
+            holding = false;
+            holdGain = 0.0f;
+            envelope = 0.0f;
+        }
+    }
+
+    // Interpolated read of the snapshot at `where` ticks from its start, wrapping inside `span`.
+    void sample (double where, int span, float& l, float& r) const noexcept
+    {
+        const auto spanD = static_cast<double> (span);
+        where = std::fmod (where, spanD);
+        if (where < 0.0)
+            where += spanD;
+        const auto whole = std::min (static_cast<int> (where), span - 1);
+        const auto fraction = static_cast<float> (where - whole);
+        const auto start = endIndex - available;
+        const auto a = wrap (start + whole);
+        const auto b = wrap (start + (whole + 1 >= span ? 0 : whole + 1));
+        l = left[a] + fraction * (left[b] - left[a]);
+        r = right[a] + fraction * (right[b] - right[a]);
+    }
+
+    static float edgeFade (double where, double span) noexcept
+    {
+        return std::min ({ 1.0f,
+                           static_cast<float> (where) / static_cast<float> (edgeTicks),
+                           static_cast<float> (span - where) / static_cast<float> (edgeTicks) });
+    }
+
+    void tickTape (float& l, float& r) noexcept
+    {
+        const auto span = window();
+        // Tape plays the last `span` ticks of the snapshot, so it reads from the end of it.
+        const auto spanD = static_cast<double> (span);
+        position = std::fmod (position, spanD);
+        if (position < 0.0)
+            position += spanD;
+
+        const auto whole = static_cast<int> (position);
+        const auto fraction = static_cast<float> (position - whole);
+        const auto start = endIndex - span;
+        const auto a = wrap (start + whole);
+        const auto b = wrap (start + (whole + 1 == span ? 0 : whole + 1));
+        const auto edge = edgeFade (position, spanD);
+        l = edge * (left[a] + fraction * (left[b] - left[a]));
+        r = edge * (right[a] + fraction * (right[b] - right[a]));
+        position += static_cast<double> (speed);
+    }
+
+    void tickStretch (float& l, float& r) noexcept
+    {
+        l = r = 0.0f;
+        const auto span = window();
+        for (auto& grain : grains)
+        {
+            const auto x = static_cast<float> (grain.phase) / static_cast<float> (grain.length);
+            const auto s = std::sin (3.14159265f * x);
+            float gl, gr;
+            sample (grain.start + grain.phase, span, gl, gr);
+            l += s * s * gl;
+            r += s * s * gr;
+            if (++grain.phase >= grain.length)
+            {
+                grain.phase = 0;
+                grain.start = position;
+                grain.length = currentSlice();
+            }
+        }
+        position += static_cast<double> (stretchRate);
+        const auto spanD = static_cast<double> (span);
+        position -= spanD * std::floor (position / spanD);
+    }
+
+    void tickEnv (float inLeft, float inRight, float& l, float& r) noexcept
+    {
+        const auto span = window();
+        const auto spanD = static_cast<double> (span);
+
+        envelope = std::max (std::max (std::abs (inLeft), std::abs (inRight)), envelope * 0.999f);
+        if (!holding && envelope > threshold)
+        {
+            holding = true;
+            sliceLength = currentSlice();
+            sliceStart = std::floor (position / sliceLength) * sliceLength;
+            slicePosition = position - sliceStart;
+        }
+        else if (holding && envelope < 0.6f * threshold)
+        {
+            holding = false;
+        }
+        holdGain = holding ? std::min (1.0f, holdGain + holdFadeStep) : std::max (0.0f, holdGain - holdFadeStep);
+
+        // The loop keeps running underneath; the held slice repeats on top of it.
+        float ll, lr;
+        sample (position, span, ll, lr);
+        const auto edge = edgeFade (position, spanD);
+        ll *= edge;
+        lr *= edge;
+
+        l = ll;
+        r = lr;
+        if (holdGain > 0.0f)
+        {
+            float sl, sr;
+            sample (sliceStart + slicePosition, span, sl, sr);
+            const auto sliceEdge = edgeFade (slicePosition, static_cast<double> (sliceLength));
+            l += holdGain * (sliceEdge * sl - ll);
+            r += holdGain * (sliceEdge * sr - lr);
+            slicePosition += 1.0;
+            if (slicePosition >= static_cast<double> (sliceLength))
+                slicePosition -= static_cast<double> (sliceLength);
+        }
+
+        position += 1.0;
+        if (position >= spanD)
+            position -= spanD;
+    }
+
     static std::size_t wrap (int index) noexcept
     {
         index %= bufferTicks;
@@ -123,10 +317,25 @@ private:
     int endIndex = 0;
     int available = 1;
     int length = bufferTicks;
+    int sliceTicks = 1024;
     double position = 0.0;
     float speed = 1.0f;
+    float stretchRate = 1.0f;
+    float threshold = 0.1f;
     float gain = 0.0f;
+    float modeGain = 1.0f;
     bool playing = false;
     bool engaged = false;
+    LoopMode requestedMode = LoopMode::tape;
+    LoopMode shown = LoopMode::tape;
+
+    std::array<Grain, 2> grains {};
+
+    float envelope = 0.0f;
+    bool holding = false;
+    float holdGain = 0.0f;
+    int sliceLength = 1024;
+    double sliceStart = 0.0;
+    double slicePosition = 0.0;
 };
 }

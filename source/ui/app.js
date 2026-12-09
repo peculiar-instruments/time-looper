@@ -6,6 +6,7 @@ import { createToggleControl } from "./toggle.js";
 const panels = {
   proto_wet_mode: "wet", proto_wet_time: "wet", proto_wet_modify: "wet", proto_wet_freeze: "wet",
   proto_loop_on: "loop", proto_loop_length: "loop", proto_loop_speed: "loop",
+  proto_loop_mode: "loop", proto_loop_stretch: "loop", proto_env_sensitivity: "loop",
   proto_clock: "global", proto_routing: "global", proto_mix: "global",
 };
 

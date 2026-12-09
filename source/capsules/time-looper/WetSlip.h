@@ -1,0 +1,108 @@
+#pragma once
+
+#include "TickMath.h"
+#include <array>
+#include <cmath>
+
+namespace timelooper
+{
+// Tick-domain Slip: the wet channel continuously samples the input and plays it back at
+// another speed, in either direction (pedal manual pp. 26-27).
+//
+// Time = sample size (the window). Short = instant pitch shifter, long = a phrase that
+// "follows behind you". Modify = speed and direction in semitone steps: left of noon is
+// reverse, right of noon is forward, 25 semitone steps (-12 to +12) each side, so the
+// speed grows outward from noon. Freeze stops writing and keeps playing the held window
+// (a repeating tone). Nothing is filtered: Clock sets the sound.
+//
+// Two read taps half a window apart slide through the history at (1 - speed) ticks per
+// tick, crossfaded with sin^2 weights that always sum to 1, so there is no click when a
+// tap wraps and no added latency (the taps read the past, the dry path is untouched).
+class WetSlip
+{
+public:
+    static constexpr int minimumWindow = 128;
+    static constexpr int maximumWindow = 30000;   // ~0.5 s at the top Clock step, 15 s at the lowest
+    static constexpr int stepsPerSide = 25;
+
+    WetSlip() : left (maximumWindow + 8), right (maximumWindow + 8) {}
+
+    void reset() noexcept
+    {
+        left.clear();
+        right.clear();
+        phase = 0.25;
+        window = targetWindow;
+    }
+
+    void startClear() noexcept { clearing.start(); }
+    bool clearStep() noexcept { return clearing.step (left, right); }
+
+    // Signed playback speed for a Modify position 0..1.
+    static float speedFor (float modify) noexcept
+    {
+        const auto m = std::clamp (modify, 0.0f, 1.0f);
+        const auto reverse = m < 0.5f;
+        const auto across = reverse ? (0.5f - m) * 2.0f : (m - 0.5f) * 2.0f;     // 0 at noon, 1 at the ends
+        const auto step = std::min (static_cast<int> (across * stepsPerSide), stepsPerSide - 1);
+        const auto semitones = static_cast<float> (step - 12);                     // -12 .. +12
+        const auto magnitude = std::exp2 (semitones / 12.0f);
+        return reverse ? -magnitude : magnitude;
+    }
+
+    void set (float time, float modify, bool freezeOn) noexcept
+    {
+        targetWindow = static_cast<float> (minimumWindow) + time * time * static_cast<float> (maximumWindow - minimumWindow);
+        speed = speedFor (modify);
+        frozen = freezeOn;
+    }
+
+    void tick (float inLeft, float inRight, float& outLeft, float& outRight) noexcept
+    {
+        if (!frozen)
+        {
+            left.write (inLeft);
+            right.write (inRight);
+        }
+
+        // The window glides to its target so Time moves do not jump the taps.
+        window += 0.002f * (targetWindow - window);
+
+        const auto phaseB = phase >= 0.5 ? phase - 0.5 : phase + 0.5;
+        const auto weightA = weight (phase);
+        const auto weightB = 1.0f - weightA;
+        const auto delayA = 1.0f + static_cast<float> (phase) * (window - 2.0f);
+        const auto delayB = 1.0f + static_cast<float> (phaseB) * (window - 2.0f);
+
+        outLeft = weightA * tap (left, delayA) + weightB * tap (left, delayB);
+        outRight = weightA * tap (right, delayA) + weightB * tap (right, delayB);
+
+        phase += static_cast<double> (1.0f - speed) / static_cast<double> (window);
+        phase -= std::floor (phase);
+    }
+
+private:
+    static float weight (double phase) noexcept
+    {
+        const auto s = static_cast<float> (std::sin (3.14159265358979323846 * phase));
+        return s * s;
+    }
+
+    static float tap (const TickLine& line, float delay) noexcept
+    {
+        const auto whole = static_cast<int> (delay);
+        const auto fraction = delay - static_cast<float> (whole);
+        const auto a = line.read (whole);
+        const auto b = line.read (whole + 1);
+        return a + fraction * (b - a);
+    }
+
+    TickLine left, right;
+    ChunkedClear clearing;
+    double phase = 0.25;
+    float window = 4000.0f;
+    float targetWindow = 4000.0f;
+    float speed = 1.0f;
+    bool frozen = false;
+};
+}

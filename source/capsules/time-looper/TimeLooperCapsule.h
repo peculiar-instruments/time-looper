@@ -4,6 +4,7 @@
 #include "Parameters.h"
 #include "WetDelay.h"
 #include "WetReverb.h"
+#include "WetSlip.h"
 #include <array>
 
 namespace timelooper
@@ -20,7 +21,7 @@ inline double clockStepHz (int step) noexcept
     return clockStepsKHz[index] * 1000.0 * clockScale;
 }
 
-enum class WetMode { reverb = 0, delay = 1 };
+enum class WetMode { reverb = 0, delay = 1, slip = 2 };
 enum class Routing { input = 0, loop = 1, both = 2 };
 
 struct Settings
@@ -33,6 +34,9 @@ struct Settings
     bool loopOn = false;
     float loopLength = 0.5f;
     int loopSpeed = 5;
+    LoopMode loopMode = LoopMode::tape;
+    int stretch = 8;
+    float envSensitivity = 0.5f;
 };
 
 // Everything that runs inside the tick domain. tick() runs once per Clock tick and
@@ -51,7 +55,8 @@ public:
     {
         const auto index = [&] (const auto& p) { return static_cast<int> (std::lround (get (p))); };
         Settings settings;
-        settings.wetMode = index (param::wetMode) == 1 ? WetMode::delay : WetMode::reverb;
+        const auto mode = index (param::wetMode);
+        settings.wetMode = mode == 1 ? WetMode::delay : mode == 2 ? WetMode::slip : WetMode::reverb;
         settings.wetTime = get (param::wetTime) / 100.0f;
         settings.wetModify = get (param::wetModify) / 100.0f;
         settings.wetFreeze = get (param::wetFreeze) > 0.5f;
@@ -60,6 +65,10 @@ public:
         settings.loopOn = get (param::loopOn) > 0.5f;
         settings.loopLength = get (param::loopLength) / 100.0f;
         settings.loopSpeed = index (param::loopSpeed);
+        const auto loop = index (param::loopMode);
+        settings.loopMode = loop == 1 ? LoopMode::stretch : loop == 2 ? LoopMode::env : LoopMode::tape;
+        settings.stretch = index (param::stretch);
+        settings.envSensitivity = get (param::envSensitivity) / 100.0f;
         return settings;
     }
 
@@ -81,6 +90,7 @@ public:
         looper.reset();
         delay.reset();
         reverb.reset();
+        slip.reset();
         active = requested;
         modeGain = 1.0f;
         time = settings.wetTime;
@@ -94,7 +104,7 @@ public:
     {
         settings = newSettings;
         requested = settings.wetMode;
-        looper.set (settings.loopOn, settings.loopLength, settings.loopSpeed);
+        looper.set (settings.loopOn, settings.loopLength, settings.loopSpeed, settings.loopMode, settings.stretch, settings.envSensitivity);
     }
 
     bool isLoopWaiting() const noexcept { return looper.isWaiting(); }
@@ -115,7 +125,7 @@ public:
         const auto wetInLeft = inputSend * inLeft + loopSend * loopLeft;
         const auto wetInRight = inputSend * inRight + loopSend * loopRight;
 
-        // Switching Reverb/Delay fades the wet out, swaps, and fades back in.
+        // Switching wet mode fades the wet out, swaps, and fades back in.
         // The mode that stops is then cleared a chunk per tick, so its old tail
         // never comes back when you switch to it again.
         if (requested != active)
@@ -124,16 +134,10 @@ public:
             if (modeGain <= 0.0f)
             {
                 modeGain = 0.0f;
-                if (active == WetMode::delay)
-                    delay.startClear();
-                else
-                    reverb.startClear();
+                startClear (active);
                 active = requested;
                 // Rare: switched back before the clear finished. Finish it now.
-                if (active == WetMode::delay)
-                    while (!delay.clearStep()) {}
-                else
-                    while (!reverb.clearStep()) {}
+                while (!clearStep (active)) {}
             }
         }
         else if (modeGain < 1.0f)
@@ -141,16 +145,17 @@ public:
             modeGain = std::min (1.0f, modeGain + fadeStep);
         }
 
-        if (active == WetMode::delay)
-            reverb.clearStep();
-        else
-            delay.clearStep();
+        for (const auto mode : { WetMode::reverb, WetMode::delay, WetMode::slip })
+            if (mode != active)
+                clearStep (mode);
 
         float wetLeft = 0.0f, wetRight = 0.0f;
-        if (active == WetMode::delay)
-            delay.tick (wetInLeft, wetInRight, wetLeft, wetRight);
-        else
-            reverb.tick (wetInLeft, wetInRight, wetLeft, wetRight);
+        switch (active)
+        {
+            case WetMode::delay: delay.tick (wetInLeft, wetInRight, wetLeft, wetRight); break;
+            case WetMode::slip: slip.tick (wetInLeft, wetInRight, wetLeft, wetRight); break;
+            case WetMode::reverb: reverb.tick (wetInLeft, wetInRight, wetLeft, wetRight); break;
+        }
 
         // Soft clip: close to linear at musical levels, holds the wet under 0 dBFS.
         outLeft = modeGain * softClip (wetLeft) + loopLeft;
@@ -174,12 +179,35 @@ private:
     {
         delay.set (time, modify, settings.wetFreeze);
         reverb.set (time, modify, settings.wetFreeze);
+        slip.set (time, modify, settings.wetFreeze);
+    }
+
+    void startClear (WetMode mode) noexcept
+    {
+        switch (mode)
+        {
+            case WetMode::delay: delay.startClear(); break;
+            case WetMode::slip: slip.startClear(); break;
+            case WetMode::reverb: reverb.startClear(); break;
+        }
+    }
+
+    bool clearStep (WetMode mode) noexcept
+    {
+        switch (mode)
+        {
+            case WetMode::delay: return delay.clearStep();
+            case WetMode::slip: return slip.clearStep();
+            case WetMode::reverb: return reverb.clearStep();
+        }
+        return true;
     }
 
     Settings settings;
     Looper looper;
     WetDelay delay;
     WetReverb reverb;
+    WetSlip slip;
     WetMode requested = WetMode::reverb;
     WetMode active = WetMode::reverb;
     float modeGain = 1.0f;
