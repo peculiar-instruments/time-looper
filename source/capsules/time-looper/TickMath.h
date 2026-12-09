@@ -15,6 +15,45 @@ inline float softClip (float x) noexcept
     return x * (27.0f + x2) / (27.0f + 9.0f * x2);
 }
 
+// Spread (pedal pp. 36-39): moves a stereo sound to `pan` (-1 left .. +1 right) by its
+// mid, keeping its side, with equal-power gains that are both 1 at the centre. So pan 0 is
+// exactly the input, and a mono sound panned hard has the same power as in the middle.
+inline void autopan (float pan, float& left, float& right) noexcept
+{
+    const auto mid = 0.5f * (left + right);
+    const auto side = 0.5f * (left - right);
+    const auto angle = 0.78539816f * (std::clamp (pan, -1.0f, 1.0f) + 1.0f);
+    left = 1.41421356f * std::cos (angle) * mid + side;
+    right = 1.41421356f * std::sin (angle) * mid - side;
+}
+
+// A Spread switch fading in and out over 256 ticks, so turning Spread on or off never clicks.
+struct SpreadFade
+{
+    float amount = 0.0f;
+    bool on = false;
+
+    float next() noexcept
+    {
+        amount = on ? std::min (1.0f, amount + 1.0f / 256.0f) : std::max (0.0f, amount - 1.0f / 256.0f);
+        return amount;
+    }
+};
+
+// A slow sine for Spread's panning, stepped once per tick (so, like everything in the
+// capsule, its speed follows Clock).
+struct PanSweep
+{
+    double phase = 0.0;
+
+    float next (double periodTicks) noexcept
+    {
+        phase += 1.0 / std::max (periodTicks, 2.0);
+        phase -= std::floor (phase);
+        return static_cast<float> (std::sin (6.283185307179586 * phase));
+    }
+};
+
 // Power-of-two circular buffer of ticks, allocated once in the constructor.
 class TickLine
 {

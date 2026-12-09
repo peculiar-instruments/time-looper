@@ -2,22 +2,41 @@ import { getNativeFunction, getSliderState, getToggleState } from "./index.js";
 import { createRotaryControl } from "./rotary.js";
 import { createSwitchControl } from "./switch.js";
 import { createToggleControl } from "./toggle.js";
+import { createLoopDisplay } from "./display.js";
+import { setUpMidiLearn } from "./midi.js";
 
-// Which panel each control sits in. Anything unknown lands in "Output".
+// macOS Force Click (pressing a trackpad down firmly, easy to do while holding Overdub)
+// would open Look Up on whatever is under the pointer. Cancel it as it begins; the press
+// itself still reaches the control as a normal pointer press.
+for (const type of ["webkitmouseforcewillbegin", "webkitmouseforcedown"])
+  document.addEventListener(type, event => event.preventDefault(), { capture: true });
+
+// Which panel each control sits in. Anything unknown lands in the Clock column.
 const panels = {
-  proto_wet_mode: "wet", proto_wet_time: "wet", proto_wet_modify: "wet", proto_wet_freeze: "wet",
+  proto_wet_mode: "wet", proto_wet_time: "wet", proto_wet_modify: "wet", proto_wet_on: "wet", proto_wet_freeze: "wet",
   proto_loop_mode: "loop", proto_loop_on: "loop", proto_loop_overdub: "loop", proto_loop_fade: "loop", proto_loop_no_dub: "loop", proto_loop_length: "loop", proto_loop_modify: "loop",
-  proto_clock: "global", proto_routing: "global", proto_mix: "global",
+  proto_routing: "wet",
+  proto_clock: "clock", proto_mix: "clock", output_gain: "clock",
+  // The pedal's hidden options and dip switches.
+  input_trim: "options", proto_tone: "options", proto_level_balance: "options", proto_direct_loop: "options",
+  proto_spread: "options", proto_stereo_width: "options", proto_spread_solo: "options",
+  proto_ramp_speed: "ramping", proto_ramp_shape: "ramping", proto_ramp_clock: "ramping", proto_ramp_mix: "ramping", proto_ramp_sweep_top: "ramping",
+  proto_trails: "options", proto_dry_kill: "options", proto_loop_half: "options", proto_smooth: "options",
   proto_tune_fade_floor: "tuning",
 };
 
-const place = (id, element) =>
-  document.querySelector(`#${panels[id] ?? "global"} .controls`).append(element);
+// data-param lets the stylesheet size or position one control (the big Clock knob)
+// without the markup naming any parameter.
+const place = (id, element) => {
+  element.dataset.param = id;
+  document.querySelector(`#${panels[id] ?? "clock"} .controls`).append(element);
+};
 
 // On/off buttons stack in one column at the end of their panel, like a row of footswitches,
 // so adding one (Overdub, No Dub) never pushes the panel wider.
 const placeButton = (id, element) => {
-  const controls = document.querySelector(`#${panels[id] ?? "global"} .controls`);
+  const controls = document.querySelector(`#${panels[id] ?? "clock"} .controls`);
+  element.dataset.param = id;
   let column = controls.querySelector(".buttons");
   if (!column) {
     column = document.createElement("div");
@@ -31,13 +50,15 @@ const placeButton = (id, element) => {
 // describes them in real units ("375 ms", "Fwd +7 st", "Tape 1x"). They refresh when a
 // control they depend on moves.
 const describe = getNativeFunction("describeParameter");
-const described = ["proto_wet_time", "proto_wet_modify", "proto_loop_length", "proto_loop_modify", "proto_loop_fade", "proto_tune_fade_floor"];
+const described = ["proto_clock", "proto_wet_time", "proto_wet_modify", "proto_loop_length", "proto_loop_modify", "proto_loop_fade", "proto_tune_fade_floor",
+  "proto_tone", "proto_level_balance", "proto_direct_loop", "proto_ramp_speed", "proto_ramp_shape"];
 const dependsOn = ["proto_clock", "proto_wet_mode", "proto_loop_mode", "proto_tune_fade_floor"].filter(id =>
   (window.__JUCE__.initialisationData.rotaryParameters ?? []).some(p => p.id === id));
 const describedControls = [];
 
 const data = window.__JUCE__.initialisationData;
-for (const { id, defaultNormalised, valueLabels } of data.rotaryParameters ?? []) {
+const toggleIds = data.toggleParameters ?? [];
+for (const { id, defaultNormalised, valueLabels, smoothWith } of data.rotaryParameters ?? []) {
   const labels = valueLabels ?? [];
   // Three-position stepped controls are the pedal's front-panel toggles: draw them as switches.
   if (labels.length === 3) {
@@ -45,7 +66,10 @@ for (const { id, defaultNormalised, valueLabels } of data.rotaryParameters ?? []
     continue;
   }
   const format = described.includes(id) ? () => describe(id) : undefined;
-  const control = createRotaryControl(id, getSliderState(id), defaultNormalised, labels, format);
+  // Clock steps unless Smooth is on.
+  const smooth = smoothWith && toggleIds.includes(smoothWith) ? getToggleState(smoothWith) : null;
+  const snaps = smooth ? () => !smooth.getValue() : undefined;
+  const control = createRotaryControl(id, getSliderState(id), defaultNormalised, labels, format, snaps);
   if (format) describedControls.push(control);
   place(id, control);
 }
@@ -65,6 +89,14 @@ const momentary = ["proto_loop_overdub"];
 for (const id of data.toggleParameters ?? [])
   placeButton(id, createToggleControl(id, getToggleState(id), { momentary: momentary.includes(id) }));
 
+// Half Loop halves the Length readout; Smooth changes how Clock reads and moves.
+for (const id of ["proto_loop_half", "proto_smooth"].filter(id => toggleIds.includes(id))) {
+  const state = getToggleState(id);
+  state.valueChangedEvent.addListener(refreshDescribed);
+  const setValue = state.setValue.bind(state);
+  state.setValue = value => { setValue(value); refreshDescribed(); };
+}
+
 // Overdub only records while the loop plays; on with the loop off, it shows as armed.
 {
   const overdub = getToggleState("proto_loop_overdub");
@@ -82,8 +114,56 @@ for (const id of data.toggleParameters ?? [])
   showArmed();
 }
 
-// The prototype Tuning panel only exists in builds with tuning knobs.
+// Input meter beside Input Trim: the loudest input sample since the last look, after the
+// trim, with a short fall and a clip lamp that holds for a second.
+if (data.inputMeter && document.querySelector('[data-param="input_trim"]')) {
+  const control = document.querySelector('[data-param="input_trim"]');
+  const meter = document.createElement("div");
+  const bar = document.createElement("div");
+  meter.className = "input-meter";
+  meter.title = "Input level after the trim";
+  bar.className = "input-meter-bar";
+  meter.append(bar);
+  control.append(meter);
+  const level = getNativeFunction("inputLevel");
+  let shown = 0, clipUntil = 0, waiting = false;
+  setInterval(async () => {
+    if (waiting) return;
+    waiting = true;
+    try {
+      const peak = Number(await level()) || 0;
+      shown = Math.max(peak, shown * 0.82);
+      if (peak >= 1) clipUntil = performance.now() + 1000;
+      const db = 20 * Math.log10(Math.max(shown, 1e-6));
+      bar.style.height = `${Math.max(0, Math.min(100, (db + 48) / 48 * 100))}%`;
+      meter.dataset.clip = performance.now() < clipUntil ? "true" : "false";
+      meter.dataset.hot = db > -6 ? "true" : "false";
+    } finally { waiting = false; }
+  }, 33);
+}
+
+// The prototype Tuning panel only exists in builds with tuning knobs; those builds open
+// a taller window.
 {
   const tuning = document.querySelector("#tuning");
   if (tuning && !tuning.querySelector(".controls").children.length) tuning.remove();
+  else document.body.classList.add("tuning-build");
 }
+
+// The page is drawn at a fixed design size and scaled to fit the (resizable) window.
+{
+  const fit = () => {
+    const style = getComputedStyle(document.body);
+    const width = parseFloat(style.getPropertyValue("--design-w")), height = parseFloat(style.getPropertyValue("--design-h"));
+    document.documentElement.style.setProperty("--scale", String(Math.min(window.innerWidth / width, window.innerHeight / height)));
+  };
+  window.addEventListener("resize", fit);
+  fit();
+}
+
+const field = id => document.getElementById(`status-${id}`);
+createLoopDisplay(document.getElementById("scope"),
+  { loop: field("loop"), tags: field("tags"), length: field("length"), wet: field("wet"), clock: field("clock") });
+
+// Right-click any control to MIDI learn it (midi.js).
+setUpMidiLearn();

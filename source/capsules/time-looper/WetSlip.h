@@ -18,6 +18,10 @@ namespace timelooper
 // Two read taps half a window apart slide through the history at (1 - speed) ticks per
 // tick, crossfaded with sin^2 weights that always sum to 1, so there is no click when a
 // tap wraps and no added latency (the taps read the past, the dry path is untouched).
+//
+// Spread on (p. 38): a smooth pan from side to side, slower for a longer Time (and a lower
+// Clock): one sweep every eight windows, never faster than 4 Hz at the top Clock step.
+// Stereo Width sets how far it swings.
 class WetSlip
 {
 public:
@@ -70,6 +74,15 @@ public:
         frozen = freezeOn;
     }
 
+    void setSpread (bool on, float width) noexcept
+    {
+        spread.on = on;
+        stereoWidth = std::clamp (width, 0.0f, 1.0f);
+    }
+
+    static constexpr double panWindows = 8.0;
+    static constexpr double shortestPanTicks = 16000.0;
+
     void tick (float inLeft, float inRight, float& outLeft, float& outRight) noexcept
     {
         if (!frozen)
@@ -89,6 +102,9 @@ public:
 
         outLeft = weightA * tap (left, delayA) + weightB * tap (left, delayB);
         outRight = weightA * tap (right, delayA) + weightB * tap (right, delayB);
+        const auto sweep = pan.next (std::max (shortestPanTicks, panWindows * static_cast<double> (window)));
+        if (const auto amount = spread.next(); amount > 0.0f)
+            autopan (amount * stereoWidth * sweep, outLeft, outRight);
 
         // The taps' delay grows by `advance` ticks per tick. While writing, the history moves
         // on by one tick per tick, so the read speed is 1 - advance = speed. Frozen, the
@@ -122,5 +138,8 @@ private:
     float targetWindow = 4000.0f;
     float speed = 1.0f;
     bool frozen = false;
+    SpreadFade spread;
+    PanSweep pan;
+    float stereoWidth = 0.5f;
 };
 }

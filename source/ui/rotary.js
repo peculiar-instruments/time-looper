@@ -4,6 +4,8 @@ const decimalNumber = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
 // Pixels of vertical travel for the full range. Shift divides the speed by fineFactor.
 export const dragPixels = 200;
 export const fineFactor = 10;
+// How long a knob moved from outside (MIDI, automation) shows its value.
+export const valueHoldMs = 1500;
 
 // Standard plugin knob:
 // - drag up = more, down = less (vertical only), and the drag keeps going when the
@@ -17,9 +19,12 @@ export const fineFactor = 10;
 // (the plugin describes the knob in real units). An empty result falls back to the
 // plain readout. Call control.refresh() when a control it depends on moves.
 //
+// `snaps`, if given, says whether a stepped knob is stepping right now: Clock stops
+// snapping to its steps while Smooth is on. It defaults to always.
+//
 // The knob is a plain element with role="slider". There is no native <input type="range">
 // underneath, so the browser's own slider handling can't fight the drag.
-export function createRotaryControl(id, state, defaultNormalised, valueLabels = [], format = undefined) {
+export function createRotaryControl(id, state, defaultNormalised, valueLabels = [], format = undefined, snaps = () => true) {
   const control = document.createElement("div");
   const name = document.createElement("label");
   const dial = document.createElement("div");
@@ -47,8 +52,14 @@ export function createRotaryControl(id, state, defaultNormalised, valueLabels = 
 
   let ready = false;
   const stepCount = valueLabels.length > 1 ? valueLabels.length - 1 : 0;
+  // Scale ticks round the knob: one per step for a short stepped list (Clock), else ten
+  // divisions. The stylesheet draws them from this angle.
+  dial.style.setProperty("--tick", `${270 / (stepCount && stepCount <= 12 ? stepCount : 10)}deg`);
 
   let formatTicket = 0;
+  // Steps when the knob is stepped and stepping now; 0 = continuous.
+  const steps = () => (stepCount && snaps() ? stepCount : 0);
+  const snap = normalised => (steps() ? Math.round(normalised * stepCount) / stepCount : normalised);
 
   function displayText(normalised) {
     if (stepCount) return valueLabels[Math.round(normalised * stepCount)];
@@ -61,7 +72,7 @@ export function createRotaryControl(id, state, defaultNormalised, valueLabels = 
     const raw = state.getNormalisedValue();
     if (!parameterName || !Number.isFinite(raw) || end <= start) return;
     // Stepped knobs point at the step their label names, never between steps.
-    const normalised = stepCount ? Math.round(raw * stepCount) / stepCount : raw;
+    const normalised = snap(raw);
 
     ready = true;
     name.textContent = parameterName;
@@ -124,7 +135,9 @@ export function createRotaryControl(id, state, defaultNormalised, valueLabels = 
       state.sliderDragStarted();
       drag.active = true;
     }
-    state.setNormalisedValue(drag.normalised);
+    // A stepping knob only ever sends whole steps, so the host never holds an in-between
+    // value that Smooth would later reveal.
+    state.setNormalisedValue(snap(drag.normalised));
     render();
   });
 
@@ -143,15 +156,15 @@ export function createRotaryControl(id, state, defaultNormalised, valueLabels = 
 
   dial.addEventListener("keydown", event => {
     if (!ready) return;
-    const step = stepCount ? 1 / stepCount : event.shiftKey ? 0.001 : 0.01;
+    const step = steps() ? 1 / stepCount : event.shiftKey ? 0.001 : 0.01;
     const current = state.getNormalisedValue();
     const keys = {
       ArrowUp: current + step,
       ArrowRight: current + step,
       ArrowDown: current - step,
       ArrowLeft: current - step,
-      PageUp: current + (stepCount ? step : 0.1),
-      PageDown: current - (stepCount ? step : 0.1),
+      PageUp: current + (steps() ? step : 0.1),
+      PageDown: current - (steps() ? step : 0.1),
       Home: 0,
       End: 1,
     };
@@ -206,8 +219,27 @@ export function createRotaryControl(id, state, defaultNormalised, valueLabels = 
     closeEntry(true);
   });
 
+  // Moved from outside the window (MIDI, automation, the host): show the value in place of
+  // the name for a moment, as a drag does, then go back to the name.
+  let lastOutside = null;
+  let showingUntil = 0;
+  function flashValue() {
+    const raw = state.getNormalisedValue();
+    const moved = lastOutside !== null && Math.abs(raw - lastOutside) > 1e-6;
+    lastOutside = raw;
+    if (!ready || !moved) return;
+    control.setAttribute("data-live-value", "true");
+    showingUntil = performance.now() + valueHoldMs;
+    setTimeout(() => {
+      if (performance.now() >= showingUntil) control.setAttribute("data-live-value", "false");
+    }, valueHoldMs + 20);
+  }
+
   state.propertiesChangedEvent.addListener(render);
-  state.valueChangedEvent.addListener(render);
+  state.valueChangedEvent.addListener(() => {
+    render();
+    flashValue();
+  });
   render();
   control.refresh = render;
   return control;

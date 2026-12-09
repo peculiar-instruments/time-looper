@@ -1,6 +1,7 @@
 #include "PluginEditor.h"
 #include "PluginProcessor.h"
 #include "TimeLooperUI.h"
+#include "capsules/time-looper/Parameters.h"
 
 namespace
 {
@@ -15,9 +16,11 @@ std::optional<juce::WebBrowserComponent::Resource> loadResource (const juce::Str
         int size = 0;
         const auto* data = reinterpret_cast<const std::byte*> (
             TimeLooperUI::getNamedResource (TimeLooperUI::namedResourceList[i], size));
-        const auto* mime = name.endsWith (".html") ? "text/html"
-                        : name.endsWith (".css") ? "text/css"
-                                                 : "text/javascript";
+        const auto* mime = name.endsWith (".html")  ? "text/html"
+                        : name.endsWith (".css")   ? "text/css"
+                        : name.endsWith (".png")   ? "image/png"
+                        : name.endsWith (".woff2") ? "font/woff2"
+                                                   : "text/javascript";
         return juce::WebBrowserComponent::Resource { { data, data + size }, mime };
     }
 
@@ -32,6 +35,55 @@ PluginEditor::PluginEditor (PluginProcessor& owner)
                        .withNativeIntegrationEnabled()
                        .withKeepPageLoadedWhenBrowserIsHidden()
                        .withResourceProvider (loadResource)
+                       // The input meter polls the loudest input sample since it last asked.
+                       .withNativeFunction ("inputLevel",
+                                            [&owner] (const juce::Array<juce::var>&, juce::WebBrowserComponent::NativeFunctionCompletion completion) {
+                                                completion (static_cast<double> (owner.takeInputPeak()));
+                                            })
+                       .withInitialisationData ("inputMeter", true)
+                       // The loop window polls the loop's peaks, playhead and layers (display.js).
+                       .withNativeFunction ("loopSnapshot",
+                                            [&owner] (const juce::Array<juce::var>&, juce::WebBrowserComponent::NativeFunctionCompletion completion) {
+                                                const auto& shown = owner.loopDisplay();
+                                                juce::Array<juce::var> peaks;
+                                                peaks.ensureStorageAllocated (static_cast<int> (shown.peaks.size()));
+                                                for (const auto& peak : shown.peaks)
+                                                    peaks.add (static_cast<double> (peak.load (std::memory_order_relaxed)));
+                                                auto* frame = new juce::DynamicObject();
+                                                frame->setProperty ("peaks", peaks);
+                                                frame->setProperty ("position", static_cast<double> (shown.position.load (std::memory_order_relaxed)));
+                                                frame->setProperty ("windowStart", static_cast<double> (shown.windowStart.load (std::memory_order_relaxed)));
+                                                frame->setProperty ("layers", shown.layers.load (std::memory_order_relaxed));
+                                                completion (juce::var (frame));
+                                            })
+                       .withInitialisationData ("loopDisplay", true)
+                       // MIDI learn (midi.js): arm, cancel, forget, and what is mapped where.
+                       .withNativeFunction ("midiLearn",
+                                            [&owner] (const juce::Array<juce::var>& args, juce::WebBrowserComponent::NativeFunctionCompletion completion) {
+                                                if (!args.isEmpty())
+                                                    owner.midiLearn (args[0].toString());
+                                                completion ({});
+                                            })
+                       .withNativeFunction ("midiCancelLearn",
+                                            [&owner] (const juce::Array<juce::var>&, juce::WebBrowserComponent::NativeFunctionCompletion completion) {
+                                                owner.midiCancelLearn();
+                                                completion ({});
+                                            })
+                       .withNativeFunction ("midiForget",
+                                            [&owner] (const juce::Array<juce::var>& args, juce::WebBrowserComponent::NativeFunctionCompletion completion) {
+                                                if (!args.isEmpty())
+                                                    owner.midiForget (args[0].toString());
+                                                completion ({});
+                                            })
+                       .withNativeFunction ("midiForgetAll",
+                                            [&owner] (const juce::Array<juce::var>&, juce::WebBrowserComponent::NativeFunctionCompletion completion) {
+                                                owner.midiForgetAll();
+                                                completion ({});
+                                            })
+                       .withNativeFunction ("midiState",
+                                            [&owner] (const juce::Array<juce::var>&, juce::WebBrowserComponent::NativeFunctionCompletion completion) {
+                                                completion (owner.midiState());
+                                            })
                        // The UI asks what a knob currently sets, in real units, for its readout.
                        .withNativeFunction ("describeParameter",
                                             [&owner] (const juce::Array<juce::var>& args, juce::WebBrowserComponent::NativeFunctionCompletion completion) {
@@ -50,16 +102,21 @@ PluginEditor::PluginEditor (PluginProcessor& owner)
             metadata->setProperty ("id", sliderParameter->getParameterID());
             metadata->setProperty ("defaultNormalised", static_cast<double> (parameter->getDefaultValue()));
 
-            // Stepped knobs (e.g. Clock) show the name of each step.
+            // Stepped knobs (e.g. Clock) show the name of each step. Clock also takes values
+            // between its steps, which the knob allows only while Smooth is on.
             const auto& range = sliderParameter->getNormalisableRange();
-            if (range.interval > 0.0f)
+            const auto smoothable = sliderParameter->getParameterID() == timelooper::param::clock.id;
+            const auto interval = smoothable ? 1.0f : range.interval;
+            if (interval > 0.0f)
             {
                 juce::Array<juce::var> labels;
-                const auto steps = juce::roundToInt ((range.end - range.start) / range.interval);
+                const auto steps = juce::roundToInt ((range.end - range.start) / interval);
                 for (int i = 0; i <= steps; ++i)
-                    labels.add (static_cast<juce::AudioProcessorParameter*> (sliderParameter)->getText (range.convertTo0to1 (range.start + static_cast<float> (i) * range.interval), 32));
+                    labels.add (static_cast<juce::AudioProcessorParameter*> (sliderParameter)->getText (range.convertTo0to1 (range.start + static_cast<float> (i) * interval), 32));
                 metadata->setProperty ("valueLabels", labels);
             }
+            if (smoothable)
+                metadata->setProperty ("smoothWith", timelooper::param::smooth.id);
 
             options = options.withOptionsFrom (*relay)
                           .withInitialisationData ("rotaryParameters", juce::var (metadata.release()));
@@ -81,8 +138,13 @@ PluginEditor::PluginEditor (PluginProcessor& owner)
     for (std::size_t i = 0; i < toggles.size(); ++i)
         toggleAttachments.push_back (std::make_unique<juce::WebToggleButtonParameterAttachment> (*toggles[i], *toggleRelays[i], nullptr));
 
-    // The prototype Tuning panel adds one row.
-    setSize (760, TIMELOOPER_TUNING ? 640 : 520);
+    // The page is drawn at 1000 x 860 and scales to
+    // the window, so the window resizes at a fixed aspect ratio.
+    const auto width = 1000, height = 860;
+    setResizable (true, true);
+    setResizeLimits (width * 3 / 4, height * 3 / 4, width * 2, height * 2);
+    getConstrainer()->setFixedAspectRatio (static_cast<double> (width) / height);
+    setSize (width, height);
     browser->goToURL (juce::WebBrowserComponent::getResourceProviderRoot());
 }
 
