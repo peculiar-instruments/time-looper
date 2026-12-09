@@ -292,3 +292,43 @@ TEST_CASE ("Fade's floor (the prototype tuning knob) sets the loss per pass at t
     CHECK (after > 0.8 * expected);
     CHECK (after < 1.25 * expected + 0.005);
 }
+
+TEST_CASE ("Fade acts once per loop pass in Stretch, even stalled or slow", "[overdub][fade][stretch]")
+{
+    // A stalled or slow Stretch replays the same spot many times per pass; Fade must still
+    // take off only its per-pass amount for each loop's worth of time.
+    for (const auto modify : { 0.55f /* Stalled */, 0.75f /* 4x */ })
+    {
+        CAPTURE (modify);
+        Looper looper;
+        looper.setLength (0.5f);
+        looper.set (false, LoopMode::stretch, modify);
+        float l = 0.0f, r = 0.0f;
+        int t = 0;
+        for (; t < Looper::bufferTicks; ++t)
+        {
+            const auto in = 0.5f * std::sin (noteA * static_cast<float> (t));
+            looper.tick (in, in, in, in, l, r);
+        }
+        looper.set (true, LoopMode::stretch, modify);
+        looper.setFade (0.5f, false);   // keeps 0.6 a pass (-4.4 dB)
+        const auto play = [&] (int count) {
+            std::vector<float> out (static_cast<std::size_t> (count));
+            for (auto& sample : out)
+            {
+                looper.tick (0.0f, 0.0f, 0.0f, 0.0f, l, r);
+                sample = l;
+            }
+            return out;
+        };
+        play (3000);
+        const auto before = amplitudeAt (play (8192), noteA);
+        looper.setOverdub (true);
+        play (Looper::bufferTicks);   // one loop's worth of time (Stretch plays the whole snapshot)
+        looper.setOverdub (false);
+        play (1000);
+        const auto after = amplitudeAt (play (8192), noteA);
+        CAPTURE (before, after);
+        CHECK (after > 0.45 * before);   // about 0.6; before the fix, many times smaller
+    }
+}

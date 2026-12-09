@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
+#include <limits>
 #include <vector>
 
 namespace timelooper
@@ -90,6 +92,7 @@ public:
     {
         left.assign (bufferTicks, 0.0f);
         right.assign (bufferTicks, 0.0f);
+        lastFaded.assign (bufferTicks, neverFaded);
     }
 
     void reset() noexcept
@@ -228,6 +231,12 @@ public:
         // (p. 30): the wet is heard but never fed back into the loop.
         const auto dubbing = overdubOn && engaged && requestedMode == shown;
         dubGain = dubbing ? std::min (1.0f, dubGain + dubFadeStep) : std::max (0.0f, dubGain - dubFadeStep);
+        // Fade acts once per pass of the loop. Tape passes every window / speed ticks; Stretch
+        // and Env play at normal speed but can revisit a spot within one pass (a stalled or
+        // slow grain, a held slice), and must not fade it again until a whole loop has gone by.
+        ++dubClock;
+        const auto period = static_cast<double> (window()) / (shown == LoopMode::tape ? std::max (0.0625, static_cast<double> (std::abs (speed))) : 1.0);
+        fadeGate = static_cast<std::int64_t> (0.9 * period);
         // Keep fades with the overdub too, so Fade and No Dub never cut in or out.
         overdub (detectLeft * dubGain, detectRight * dubGain, 1.0f - dubGain * (1.0f - keep));
     }
@@ -457,8 +466,17 @@ private:
             if (inSnapshot < 0)
                 inSnapshot += available;
             const auto i = wrap (start + inSnapshot);
-            left[i] = std::clamp (keepNow * left[i] + valueLeft, -maximumLevel, maximumLevel);
-            right[i] = std::clamp (keepNow * right[i] + valueRight, -maximumLevel, maximumLevel);
+            // Fade once per pass. No Dub (nothing kept) always replaces with the newest input.
+            auto keepHere = keepNow;
+            if (keepNow > 0.0f && keepNow < 1.0f)
+            {
+                if (dubClock - lastFaded[i] >= fadeGate)
+                    lastFaded[i] = dubClock;
+                else
+                    keepHere = 1.0f;
+            }
+            left[i] = std::clamp (keepHere * left[i] + valueLeft, -maximumLevel, maximumLevel);
+            right[i] = std::clamp (keepHere * right[i] + valueRight, -maximumLevel, maximumLevel);
         }
     }
 
@@ -496,6 +514,11 @@ private:
     bool heardValid = false;
     float pendingLeft = 0.0f, pendingRight = 0.0f;
     int pendingCount = 0;
+    // When each loop tick last faded, in ticks of dubClock: Fade acts once per pass.
+    static constexpr std::int64_t neverFaded = std::numeric_limits<std::int64_t>::min() / 2;
+    std::vector<std::int64_t> lastFaded;
+    std::int64_t dubClock = 0;
+    std::int64_t fadeGate = 0;
     double grainPhase = 0.0;
 
     float envelope = 0.0f;

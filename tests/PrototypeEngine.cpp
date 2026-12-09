@@ -238,6 +238,39 @@ TEST_CASE ("Switching wet mode never brings back an old tail", "[prototype][mode
         REQUIRE (std::abs (sample) < 1.0e-6f);
 }
 
+TEST_CASE ("Flicking wet mode straight back still never brings back an old tail", "[prototype][mode]")
+{
+    // Back before the old tail is cleared: the switch waits for the chunked clear rather
+    // than finishing it in one tick (a CPU spike in one audio callback).
+    for (const auto awaySamples : { 480, 960, 2400 })
+    {
+        CAPTURE (awaySamples);
+        PluginProcessor processor;
+        set (processor, timelooper::param::mix.id, 100.0f);
+        set (processor, timelooper::param::wetTime.id, 80.0f);
+        processor.prepareToPlay (48000.0, 64);
+        std::vector<float> noise (24000);
+        std::mt19937 random (7);
+        std::uniform_real_distribution<float> unit (-0.5f, 0.5f);
+        for (auto& sample : noise)
+            sample = unit (random);
+        render (processor, noise);
+        set (processor, timelooper::param::wetFreeze.id, 1.0f);
+        render (processor, std::vector<float> (4800, 0.0f));
+
+        set (processor, timelooper::param::wetMode.id, 1.0f);   // Delay, then straight back
+        render (processor, std::vector<float> (static_cast<std::size_t> (awaySamples), 0.0f));
+        set (processor, timelooper::param::wetFreeze.id, 0.0f);
+        set (processor, timelooper::param::wetMode.id, 0.0f);
+        render (processor, std::vector<float> (4800, 0.0f));   // the fade out of the frozen reverb
+        const auto back = render (processor, std::vector<float> (24000, 0.0f));
+        auto peak = 0.0f;
+        for (const auto sample : back)
+            peak = std::max (peak, std::abs (sample));
+        CHECK (peak < 1.0e-6f);
+    }
+}
+
 TEST_CASE ("A project saved with Loop on loops again after reload", "[prototype][loop][state]")
 {
     PluginProcessor original;

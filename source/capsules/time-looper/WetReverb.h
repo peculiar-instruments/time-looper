@@ -62,6 +62,7 @@ public:
 
     // Clear the old tail a chunk per tick while this mode is not playing.
     void startClear() noexcept { clearing.start(); }
+    bool clearDone() const noexcept { return clearing.done(); }
     bool clearStep() noexcept
     {
         damped.fill (0.0f);
