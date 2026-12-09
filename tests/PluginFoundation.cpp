@@ -148,7 +148,7 @@ TEST_CASE ("Automatable output gain roundtrips in versioned processor state", "[
     auto xml = juce::AudioProcessor::getXmlFromBinary (state.getData(), static_cast<int> (state.getSize()));
     REQUIRE (xml != nullptr);
     CHECK (xml->getIntAttribute ("schemaVersion") == 1);
-    auto* savedGain = xml->getFirstChildElement();
+    auto* savedGain = xml->getChildByAttribute ("id", "output_gain");
     REQUIRE (savedGain != nullptr);
     CHECK (savedGain->getStringAttribute ("id") == "output_gain");
 

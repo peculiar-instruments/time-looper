@@ -448,3 +448,21 @@ body.tuning-build .faceplate { grid-template-rows: auto minmax(0, 1fr) auto auto
 .panel.options .buttons { grid-template-rows: repeat(3, auto); grid-auto-flow: column; gap: 6px 12px; margin-left: auto; }
 .panel.options .toggle { width: 112px; height: 24px; font-size: 11px; line-height: 24px; padding-left: 24px; }
 .panel.options .toggle::before { top: 7px; left: 8px; }
+
+/* Input meter, beside the Input Trim knob: -48 dB at the bottom, 0 dBFS at the top. */
+.panel.options [data-param="input_trim"] { padding-right: 16px; margin-right: 8px; border-right: 1px solid var(--rule); }
+.input-meter {
+  position: absolute;
+  top: 10px;
+  right: 2px;
+  width: 7px;
+  height: 46px;
+  border-radius: 2px;
+  background: var(--glass);
+  box-shadow: inset 0 1px 2px rgba(0,0,0,.8), 0 0 0 1px rgba(239,228,196,.18);
+  overflow: hidden;
+}
+.input-meter-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: var(--trace); }
+.input-meter[data-hot="true"] .input-meter-bar { background: var(--lamp); }
+.input-meter[data-clip="true"] { box-shadow: inset 0 1px 2px rgba(0,0,0,.8), 0 0 0 1px var(--record), 0 0 6px var(--record); }
+.input-meter[data-clip="true"] .input-meter-bar { background: var(--record); }

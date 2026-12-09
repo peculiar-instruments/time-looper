@@ -199,6 +199,7 @@ TEST_CASE ("Every exposed parameter audibly changes the output at min, mid and m
     const auto needsOverdub = [&] (const char* id) { return is (id, param::loopFade) || std::string_view (id) == "proto_tune_fade_floor"; };
     std::vector<Entry> entries;
     entries.push_back ({ params::outputGain.id, { params::outputGain.minimum, -30.0f, params::outputGain.maximum } });
+    entries.push_back ({ params::inputTrim.id, { params::inputTrim.minimum, -6.0f, params::inputTrim.maximum } });
     for (const auto* p : param::floats)
     {
         // The prototype Fade floor's bottom half all but erases the loop each pass, so only
@@ -682,6 +683,7 @@ TEST_CASE ("A fresh default instance has the documented defaults", "[behaviour][
     CHECK (value (param::clock.id) == Catch::Approx (10.0f));     // 64 kHz
     CHECK (value (param::loopMode.id) == Catch::Approx (1.0f));   // Tape (switch order Env, Tape, Stretch)
     CHECK (value (params::outputGain.id) == Catch::Approx (0.0f));
+    CHECK (value (params::inputTrim.id) == Catch::Approx (0.0f).margin (1.0e-4));
     CHECK (value (param::wetOn.id) == Catch::Approx (1.0f));
     CHECK (value (param::tone.id) == Catch::Approx (100.0f));          // open
     CHECK (value (param::levelBalance.id) == Catch::Approx (50.0f));   // even

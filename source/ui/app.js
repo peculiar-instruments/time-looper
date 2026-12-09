@@ -11,7 +11,7 @@ const panels = {
   proto_routing: "wet",
   proto_clock: "clock", proto_mix: "clock", output_gain: "clock",
   // The pedal's hidden options and dip switches.
-  proto_tone: "options", proto_level_balance: "options", proto_direct_loop: "options",
+  input_trim: "options", proto_tone: "options", proto_level_balance: "options", proto_direct_loop: "options",
   proto_trails: "options", proto_dry_kill: "options", proto_loop_half: "options",
   proto_tune_fade_floor: "tuning",
 };
@@ -99,6 +99,34 @@ if ((data.toggleParameters ?? []).includes("proto_loop_half")) {
   const setLoop = loop.setValue.bind(loop);
   loop.setValue = value => { setLoop(value); showArmed(); };
   showArmed();
+}
+
+// Input meter beside Input Trim: the loudest input sample since the last look, after the
+// trim, with a short fall and a clip lamp that holds for a second.
+if (data.inputMeter && document.querySelector('[data-param="input_trim"]')) {
+  const control = document.querySelector('[data-param="input_trim"]');
+  const meter = document.createElement("div");
+  const bar = document.createElement("div");
+  meter.className = "input-meter";
+  meter.title = "Input level after the trim";
+  bar.className = "input-meter-bar";
+  meter.append(bar);
+  control.append(meter);
+  const level = getNativeFunction("inputLevel");
+  let shown = 0, clipUntil = 0, waiting = false;
+  setInterval(async () => {
+    if (waiting) return;
+    waiting = true;
+    try {
+      const peak = Number(await level()) || 0;
+      shown = Math.max(peak, shown * 0.82);
+      if (peak >= 1) clipUntil = performance.now() + 1000;
+      const db = 20 * Math.log10(Math.max(shown, 1e-6));
+      bar.style.height = `${Math.max(0, Math.min(100, (db + 48) / 48 * 100))}%`;
+      meter.dataset.clip = performance.now() < clipUntil ? "true" : "false";
+      meter.dataset.hot = db > -6 ? "true" : "false";
+    } finally { waiting = false; }
+  }, 33);
 }
 
 // The prototype Tuning panel only exists in builds with tuning knobs; those builds open

@@ -42,6 +42,10 @@ public:
     // Empty for parameters the capsule does not describe. Message thread.
     juce::String describeParameter (const juce::String& id) const;
 
+    // The loudest input sample (after Input Trim) since the last call, for the UI meter.
+    // Any thread; lock-free.
+    float takeInputPeak() noexcept { return inputPeak.exchange (0.0f, std::memory_order_relaxed); }
+
 private:
     // Current value of a capsule or engine parameter, read lock-free on any thread.
     float value (const void* parameter) const noexcept;
@@ -57,6 +61,8 @@ private:
     engine::TickDomain tickDomain;
     timelooper::Capsule capsule;
     dsp::OutputGain outputGain;
+    dsp::OutputGain inputTrim;   // the same ramped gain, at the input
+    std::atomic<float> inputPeak { 0.0f };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PluginProcessor)
 };

@@ -4,6 +4,7 @@
 #include "capsules/time-looper/TimeLooperCapsule.h"
 #include "params/Params.h"
 #include <PluginProcessor.h>
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 
@@ -232,4 +233,41 @@ TEST_CASE ("Half Loop holds half as much: the longest loop is half as long", "[o
     CHECK (ticksUntilPlaying (false) == Looper::bufferTicks);
     CHECK (ticksUntilPlaying (true) == Looper::bufferTicks / 2);
     CHECK (Looper::lengthFor (0.5f, Looper::capacityFor (true)) < Looper::lengthFor (0.5f));
+}
+
+TEST_CASE ("Input Trim sets the level into everything, dry included, and the meter reads it", "[options][trim]")
+{
+    for (const auto mono : { false, true })
+    {
+        CAPTURE (mono);
+        PluginProcessor processor;
+        if (mono)
+        {
+            auto layout = processor.getBusesLayout();
+            layout.getMainInputChannelSet() = juce::AudioChannelSet::mono();
+            REQUIRE (processor.setBusesLayout (layout));
+        }
+        set (processor, param::mix.id, 0.0f);   // dry only
+        set (processor, params::inputTrim.id, -6.0f);
+        processor.prepareToPlay (sampleRate, 64);
+        processor.takeInputPeak();
+
+        const auto out = render (processor, tone (0.5, 330.0, 0.5f));
+        const auto expected = 0.5 * std::pow (10.0, -6.0 / 20.0);
+        CHECK (rms (out, 0.1, 0.5) == Catch::Approx (expected / std::sqrt (2.0)).epsilon (0.01));
+        CHECK (processor.takeInputPeak() == Catch::Approx (expected).epsilon (0.01));
+        CHECK (processor.takeInputPeak() == 0.0f);   // read and reset
+    }
+}
+
+TEST_CASE ("Input Trim at its top never takes the output over 0 dBFS", "[options][trim][level]")
+{
+    PluginProcessor processor;
+    set (processor, params::inputTrim.id, params::inputTrim.maximum);
+    processor.prepareToPlay (sampleRate, 64);
+    const auto out = render (processor, tone (1.0, 330.0, 0.9f));
+    auto peak = 0.0f;
+    for (const auto s : out)
+        peak = std::max (peak, std::abs (s));
+    CHECK (peak <= 1.0f);   // the safety clip can reach full scale in float, never pass it
 }

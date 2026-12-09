@@ -34,6 +34,12 @@ PluginEditor::PluginEditor (PluginProcessor& owner)
                        .withNativeIntegrationEnabled()
                        .withKeepPageLoadedWhenBrowserIsHidden()
                        .withResourceProvider (loadResource)
+                       // The input meter polls the loudest input sample since it last asked.
+                       .withNativeFunction ("inputLevel",
+                                            [&owner] (const juce::Array<juce::var>&, juce::WebBrowserComponent::NativeFunctionCompletion completion) {
+                                                completion (static_cast<double> (owner.takeInputPeak()));
+                                            })
+                       .withInitialisationData ("inputMeter", true)
                        // The UI asks what a knob currently sets, in real units, for its readout.
                        .withNativeFunction ("describeParameter",
                                             [&owner] (const juce::Array<juce::var>& args, juce::WebBrowserComponent::NativeFunctionCompletion completion) {

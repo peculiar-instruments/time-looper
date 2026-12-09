@@ -27,7 +27,7 @@ struct ParameterBounds
 namespace capsuleParams = timelooper::param;
 
 // Engine parameters first, then the capsule's own table.
-constexpr std::array engineFloats { &params::outputGain };
+constexpr std::array engineFloats { &params::outputGain, &params::inputTrim };
 
 constexpr auto parameterBounds = [] {
     std::array<ParameterBounds, engineFloats.size() + capsuleParams::floats.size()
@@ -250,6 +250,7 @@ void PluginProcessor::prepareToPlay (double sampleRate, int)
     capsule.set (timelooper::Capsule::read (get));
     capsule.reset();
     outputGain.prepare (sampleRate, value (&params::outputGain));
+    inputTrim.prepare (sampleRate, value (&params::inputTrim));
 }
 
 void PluginProcessor::releaseResources() {}
@@ -276,7 +277,20 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
     const auto samples = buffer.getNumSamples();
     auto* outLeft = buffer.getWritePointer (0);
     auto* outRight = buffer.getWritePointer (1);
-    tickDomain.process (capsule, buffer.getReadPointer (0), buffer.getReadPointer (getTotalNumInputChannels() - 1),
+    // A mono input feeds both sides; from here on the buffer is stereo.
+    if (getTotalNumInputChannels() == 1)
+        buffer.copyFrom (1, 0, buffer, 0, 0, samples);
+
+    inputTrim.process (outLeft, outRight, outLeft, outRight, samples, value (&params::inputTrim));
+    auto peak = 0.0f;
+    for (int i = 0; i < samples; ++i)
+        peak = std::max ({ peak, std::abs (outLeft[i]), std::abs (outRight[i]) });
+    for (auto shown = inputPeak.load (std::memory_order_relaxed);
+         peak > shown && !inputPeak.compare_exchange_weak (shown, peak, std::memory_order_relaxed);)
+    {
+    }
+
+    tickDomain.process (capsule, outLeft, outRight,
                         outLeft, outRight, samples, timelooper::Capsule::mix (get), timelooper::Capsule::dryLevel (get));
     outputGain.process (outLeft, outRight, outLeft, outRight, samples, value (&params::outputGain));
     // Dry and wet are both at unity at Mix noon, and the loop adds on top: keep the sum

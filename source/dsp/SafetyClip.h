@@ -6,7 +6,8 @@ namespace dsp
 {
 // Last stage before the host: keeps every output sample under 0 dBFS (spec rules 8 and 12),
 // whatever Mix, the loop and Output Gain add up to. Exactly transparent up to `knee`
-// (about -0.9 dBFS), then bends smoothly towards full scale and never reaches it. Stateless,
+// (about -0.9 dBFS), then bends smoothly towards full scale and never passes it (very hot
+// input can land exactly on it in float). Stateless,
 // so it adds no latency, and realtime safe.
 inline float safetyClip (float x) noexcept
 {
