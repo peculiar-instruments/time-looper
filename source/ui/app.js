@@ -13,6 +13,19 @@ const panels = {
 const place = (id, element) =>
   document.querySelector(`#${panels[id] ?? "global"} .controls`).append(element);
 
+// On/off buttons stack in one column at the end of their panel, like a row of footswitches,
+// so adding one (Overdub, No Dub) never pushes the panel wider.
+const placeButton = (id, element) => {
+  const controls = document.querySelector(`#${panels[id] ?? "global"} .controls`);
+  let column = controls.querySelector(".buttons");
+  if (!column) {
+    column = document.createElement("div");
+    column.className = "buttons";
+    controls.append(column);
+  }
+  column.append(element);
+};
+
 // These knobs mean different things per mode, and their times follow Clock, so the plugin
 // describes them in real units ("375 ms", "Fwd +7 st", "Tape 1x"). They refresh when a
 // control they depend on moves.
@@ -48,7 +61,7 @@ for (const id of dependsOn) {
 }
 const momentary = ["proto_loop_overdub"];
 for (const id of data.toggleParameters ?? [])
-  place(id, createToggleControl(id, getToggleState(id), { momentary: momentary.includes(id) }));
+  placeButton(id, createToggleControl(id, getToggleState(id), { momentary: momentary.includes(id) }));
 
 // Overdub only records while the loop plays; on with the loop off, it shows as armed.
 {

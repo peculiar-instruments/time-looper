@@ -116,9 +116,17 @@ h2 {
 .rotary-entry { border-color: #71808d; }
 .rotary-entry[aria-invalid="true"] { border-color: #ff907f; }
 
+.buttons {
+  display: grid;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.buttons .control { gap: 0; }
+
 .toggle {
-  min-width: 76px;
-  padding: 10px 12px;
+  min-width: 84px;
+  padding: 7px 10px;
   border: 1px solid #71808d;
   border-radius: 6px;
   background: #26333e;
