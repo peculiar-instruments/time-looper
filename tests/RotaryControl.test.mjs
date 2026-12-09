@@ -224,3 +224,34 @@ test("three-way switch selects a position, steps on lever click, and follows the
     delete globalThis.window;
   }
 });
+
+test("overdub button is momentary: on while held, off when let go, every time", async () => {
+  globalThis.document = { createElement: element };
+  const { createToggleControl } = await importSource("../source/ui/toggle.js");
+  let value = false;
+  const state = {
+    properties: { name: "Overdub" },
+    getValue: () => value,
+    setValue: v => { value = v; },
+    propertiesChangedEvent: { addListener() {} },
+    valueChangedEvent: { addListener() {} },
+  };
+  const [button] = createToggleControl("toggle_overdub", state, { momentary: true }).children;
+  assert.equal(button.textContent, "Overdub");
+
+  // Press and release twice: two separate overdubs, each on only while held.
+  for (let pass = 0; pass < 2; ++pass) {
+    button.trigger("pointerdown", { button: 0, pointerId: 1 });
+    assert.equal(value, true);
+    assert.equal(button.attributes.get("aria-pressed"), "true");
+    button.trigger("pointerup");
+    assert.equal(value, false);
+    assert.equal(button.attributes.get("aria-pressed"), "false");
+  }
+
+  // Keyboard: held key overdubs, releasing it stops.
+  button.trigger("keydown", { key: " " });
+  assert.equal(value, true);
+  button.trigger("keyup", { key: " " });
+  assert.equal(value, false);
+});

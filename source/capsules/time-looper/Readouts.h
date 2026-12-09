@@ -77,6 +77,22 @@ inline std::string describe (std::string_view id, const Settings& s, double tick
             return seconds (length, tickHz);
         return "Slice " + seconds (Looper::sliceFor (length), tickHz);
     }
+    if (id == param::loopFade.id)
+    {
+        if (s.loopFade >= 0.995f)
+            return "No fade";
+        char text[32];
+        std::snprintf (text, sizeof (text), "%.1f dB/pass", 20.0 * std::log10 (static_cast<double> (Looper::keepFor (s.loopFade, s.fadeFloorDb))));
+        return text;
+    }
+#if TIMELOOPER_TUNING
+    if (id == param::tuneFadeFloor.id)
+    {
+        char text[32];
+        std::snprintf (text, sizeof (text), "%.1f dB/pass", static_cast<double> (s.fadeFloorDb));
+        return text;
+    }
+#endif
     if (id == param::loopModify.id)
     {
         switch (s.loopMode)

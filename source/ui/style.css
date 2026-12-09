@@ -116,9 +116,17 @@ h2 {
 .rotary-entry { border-color: #71808d; }
 .rotary-entry[aria-invalid="true"] { border-color: #ff907f; }
 
+.buttons {
+  display: grid;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.buttons .control { gap: 0; }
+
 .toggle {
-  min-width: 76px;
-  padding: 10px 12px;
+  min-width: 84px;
+  padding: 7px 10px;
   border: 1px solid #71808d;
   border-radius: 6px;
   background: #26333e;
@@ -131,6 +139,23 @@ h2 {
   border-color: #ffc46b;
   background: #5a4320;
   color: #ffe1ad;
+}
+
+/* Prototype-only tuning knobs: set apart so nobody mistakes them for the product. */
+.panel.tuning { border-style: dashed; border-color: #8a6a3a; }
+.panel.tuning h2 { color: #ffc46b; }
+.panel.tuning small { font-weight: 400; text-transform: none; letter-spacing: 0; color: #9aa6b0; }
+
+/* Overdub records while lit (red, like a record light); with the loop off it is armed. */
+#proto_loop_overdub[aria-pressed="true"] {
+  border-color: #ff7a6b;
+  background: #5c2620;
+  color: #ffd2cb;
+}
+
+#proto_loop_overdub[aria-pressed="true"][data-armed="true"] {
+  border-style: dashed;
+  background: #26333e;
 }
 
 /* Three-way toggle switch (Wet Mode, Routing, Loop Mode), like the pedal's toggles. */

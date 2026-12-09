@@ -6,19 +6,34 @@ import { createToggleControl } from "./toggle.js";
 // Which panel each control sits in. Anything unknown lands in "Output".
 const panels = {
   proto_wet_mode: "wet", proto_wet_time: "wet", proto_wet_modify: "wet", proto_wet_freeze: "wet",
-  proto_loop_mode: "loop", proto_loop_on: "loop", proto_loop_length: "loop", proto_loop_modify: "loop",
+  proto_loop_mode: "loop", proto_loop_on: "loop", proto_loop_overdub: "loop", proto_loop_fade: "loop", proto_loop_no_dub: "loop", proto_loop_length: "loop", proto_loop_modify: "loop",
   proto_clock: "global", proto_routing: "global", proto_mix: "global",
+  proto_tune_fade_floor: "tuning",
 };
 
 const place = (id, element) =>
   document.querySelector(`#${panels[id] ?? "global"} .controls`).append(element);
 
+// On/off buttons stack in one column at the end of their panel, like a row of footswitches,
+// so adding one (Overdub, No Dub) never pushes the panel wider.
+const placeButton = (id, element) => {
+  const controls = document.querySelector(`#${panels[id] ?? "global"} .controls`);
+  let column = controls.querySelector(".buttons");
+  if (!column) {
+    column = document.createElement("div");
+    column.className = "buttons";
+    controls.append(column);
+  }
+  column.append(element);
+};
+
 // These knobs mean different things per mode, and their times follow Clock, so the plugin
 // describes them in real units ("375 ms", "Fwd +7 st", "Tape 1x"). They refresh when a
 // control they depend on moves.
 const describe = getNativeFunction("describeParameter");
-const described = ["proto_wet_time", "proto_wet_modify", "proto_loop_length", "proto_loop_modify"];
-const dependsOn = ["proto_clock", "proto_wet_mode", "proto_loop_mode"];
+const described = ["proto_wet_time", "proto_wet_modify", "proto_loop_length", "proto_loop_modify", "proto_loop_fade", "proto_tune_fade_floor"];
+const dependsOn = ["proto_clock", "proto_wet_mode", "proto_loop_mode", "proto_tune_fade_floor"].filter(id =>
+  (window.__JUCE__.initialisationData.rotaryParameters ?? []).some(p => p.id === id));
 const describedControls = [];
 
 const data = window.__JUCE__.initialisationData;
@@ -46,5 +61,29 @@ for (const id of dependsOn) {
     refreshDescribed();
   };
 }
+const momentary = ["proto_loop_overdub"];
 for (const id of data.toggleParameters ?? [])
-  place(id, createToggleControl(id, getToggleState(id)));
+  placeButton(id, createToggleControl(id, getToggleState(id), { momentary: momentary.includes(id) }));
+
+// Overdub only records while the loop plays; on with the loop off, it shows as armed.
+{
+  const overdub = getToggleState("proto_loop_overdub");
+  const loop = getToggleState("proto_loop_on");
+  const showArmed = () => {
+    const button = document.getElementById("proto_loop_overdub");
+    if (button) button.dataset.armed = overdub.getValue() && !loop.getValue() ? "true" : "false";
+  };
+  overdub.valueChangedEvent.addListener(showArmed);
+  loop.valueChangedEvent.addListener(showArmed);
+  const setOverdub = overdub.setValue.bind(overdub);
+  overdub.setValue = value => { setOverdub(value); showArmed(); };
+  const setLoop = loop.setValue.bind(loop);
+  loop.setValue = value => { setLoop(value); showArmed(); };
+  showArmed();
+}
+
+// The prototype Tuning panel only exists in builds with tuning knobs.
+{
+  const tuning = document.querySelector("#tuning");
+  if (tuning && !tuning.querySelector(".controls").children.length) tuning.remove();
+}

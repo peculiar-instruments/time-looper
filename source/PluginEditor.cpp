@@ -81,7 +81,8 @@ PluginEditor::PluginEditor (PluginProcessor& owner)
     for (std::size_t i = 0; i < toggles.size(); ++i)
         toggleAttachments.push_back (std::make_unique<juce::WebToggleButtonParameterAttachment> (*toggles[i], *toggleRelays[i], nullptr));
 
-    setSize (640, 490);
+    // The prototype Tuning panel adds one row.
+    setSize (760, TIMELOOPER_TUNING ? 640 : 520);
     browser->goToURL (juce::WebBrowserComponent::getResourceProviderRoot());
 }
 

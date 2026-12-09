@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
+#include <limits>
 #include <vector>
 
 namespace timelooper
@@ -37,6 +39,9 @@ public:
     static constexpr float fadeStep = 1.0f / 512.0f;
     static constexpr float modeFadeStep = 1.0f / 256.0f;
     static constexpr float holdFadeStep = 1.0f / 64.0f;
+    static constexpr float dubFadeStep = 1.0f / 256.0f;   // overdub in/out, no click
+    static constexpr double dubJumpTicks = 8.0;           // a bigger move is a jump, not playback
+    static constexpr float maximumLevel = 64.0f;          // +36 dBFS: only stops a runaway, never heard
 
     // One Modify knob, read by the loop mode (pedal pp. 32-35). Tape and Stretch split the
     // knob into zones, left to right; Env reads it as sensitivity. The zones are not equal:
@@ -87,6 +92,7 @@ public:
     {
         left.assign (bufferTicks, 0.0f);
         right.assign (bufferTicks, 0.0f);
+        lastFaded.assign (bufferTicks, neverFaded);
     }
 
     void reset() noexcept
@@ -127,6 +133,30 @@ public:
         sliceTicks = sliceFor (length);
     }
 
+    // Overdub (pedal pp. 30-31): while on and the loop plays, the clean input is recorded on
+    // top of the loop at the point being heard. While the loop is not playing it is armed and
+    // does nothing (the always-listening capture carries on as usual).
+    void setOverdub (bool on) noexcept { overdubOn = on; }
+
+    // Fade 0..1 (pedal hidden option, MIDI CC26): how much of the loop each overdubbed pass
+    // keeps. 1 (the default) keeps it all; lower, the loop fades a little each pass for
+    // slowly evolving loops, down to delay-like repeats at the minimum. No Dub (CC77): the
+    // loop keeps nothing, so overdubbing replaces it with what you play (a pseudo-live
+    // effect that tracks you more closely the higher Clock is). Both act only while
+    // overdubbing.
+    void setFade (float fade, bool noDub, float floorDb = defaultFloorDb) noexcept { keep = noDub ? 0.0f : keepFor (fade, floorDb); }
+
+    // What a pass keeps for a Fade position 0..1. At the minimum it loses `floorDb` a pass
+    // (default about -14 dB, repeats like a short delay); the top keeps everything. The
+    // floor is a guess the manual doesn't give: the Tuning panel's Fade Floor sets it by ear.
+    static constexpr float defaultFloorDb = -14.0f;
+    static float keepFor (float fade, float floorDb = defaultFloorDb) noexcept
+    {
+        const auto floor = std::pow (10.0f, std::min (floorDb, 0.0f) / 20.0f);
+        return floor + (1.0f - floor) * std::clamp (fade, 0.0f, 1.0f);
+    }
+    bool isOverdubbing() const noexcept { return playing && dubGain > 0.0f; }
+
     // True while Loop is on but still gathering enough audio before it plays.
     bool isWaiting() const noexcept { return engaged && !playing; }
     bool isPlaying() const noexcept { return playing; }
@@ -147,6 +177,8 @@ public:
             modeGain = 1.0f;
             shown = requestedMode;
             startMode();
+            dubGain = 0.0f;
+            heardValid = false;
         }
 
         if (!playing)
@@ -193,6 +225,20 @@ public:
         const auto level = gain * modeGain;
         outLeft = level * l;
         outRight = level * r;
+
+        // Overdub fades in and out, and stays out while the loop or a mode change fades, so
+        // it never records across a jump in the play point. Only the clean input is recorded
+        // (p. 30): the wet is heard but never fed back into the loop.
+        const auto dubbing = overdubOn && engaged && requestedMode == shown;
+        dubGain = dubbing ? std::min (1.0f, dubGain + dubFadeStep) : std::max (0.0f, dubGain - dubFadeStep);
+        // Fade acts once per pass of the loop. Tape passes every window / speed ticks; Stretch
+        // and Env play at normal speed but can revisit a spot within one pass (a stalled or
+        // slow grain, a held slice), and must not fade it again until a whole loop has gone by.
+        ++dubClock;
+        const auto period = static_cast<double> (window()) / (shown == LoopMode::tape ? std::max (0.0625, static_cast<double> (std::abs (speed))) : 1.0);
+        fadeGate = static_cast<std::int64_t> (0.9 * period);
+        // Keep fades with the overdub too, so Fade and No Dub never cut in or out.
+        overdub (detectLeft * dubGain, detectRight * dubGain, 1.0f - dubGain * (1.0f - keep));
     }
 
 private:
@@ -279,6 +325,7 @@ private:
         position = windowStart + inWindow;
 
         sample (position, available, l, r);
+        heard = position;
         const auto edge = edgeFade (inWindow, spanD);
         l *= edge;
         r *= edge;
@@ -299,6 +346,11 @@ private:
         sample (grains[1].start + grains[1].offset, span, bl, br);
         l = a * al + (1.0f - a) * bl;
         r = a * ar + (1.0f - a) * br;
+        // The louder grain is what is heard; it always plays at normal speed.
+        const auto& loud = a >= 0.5f ? grains[0] : grains[1];
+        heard = std::fmod (loud.start + loud.offset, static_cast<double> (span));
+        if (heard < 0.0)
+            heard += static_cast<double> (span);
         grains[0].offset += 1.0;
         grains[1].offset += 1.0;
 
@@ -347,6 +399,9 @@ private:
 
         l = ll;
         r = lr;
+        heard = holdGain >= 0.5f ? std::fmod (sliceStart + slicePosition, spanD) : position;
+        if (heard < 0.0)
+            heard += spanD;
         if (holdGain > 0.0f)
         {
             float sl, sr;
@@ -364,6 +419,64 @@ private:
             position += 1.0;
             if (position >= spanD)
                 position -= spanD;
+        }
+    }
+
+    // Records the input where the loop is being heard. Each tick the play point moves on by
+    // the playback speed; the input is spread over every loop tick it passed (2x, 4x) or
+    // averaged into the one it reached (0.5x), so it plays back at the pitch it was played
+    // whenever the loop runs at the speed it was recorded at, and stays where it was played
+    // when Clock moves (p. 31). Layers are summed cleanly with the buffer's float headroom,
+    // never clipped here: the pedal's loops are "stable and infinite" (it is Classic mode
+    // whose loops degrade and distort). The output stage keeps the result under 0 dBFS.
+    void overdub (float inLeft, float inRight, float keepNow) noexcept
+    {
+        const auto now = heard;
+        if (!heardValid || std::abs (now - lastHeard) > dubJumpTicks)
+        {
+            // First tick, a loop wrap, or a grain switch: start again from here.
+            lastHeard = now;
+            heardValid = true;
+            pendingLeft = pendingRight = 0.0f;
+            pendingCount = 0;
+            return;
+        }
+        pendingLeft += inLeft;
+        pendingRight += inRight;
+        ++pendingCount;
+
+        const auto from = static_cast<long> (std::floor (lastHeard));
+        const auto to = static_cast<long> (std::floor (now));
+        lastHeard = now;
+        if (from == to)
+            return;
+
+        const auto valueLeft = pendingLeft / static_cast<float> (pendingCount);
+        const auto valueRight = pendingRight / static_cast<float> (pendingCount);
+        pendingLeft = pendingRight = 0.0f;
+        pendingCount = 0;
+        if (valueLeft == 0.0f && valueRight == 0.0f && keepNow >= 1.0f)
+            return;
+
+        const auto step = to > from ? 1L : -1L;
+        const auto start = endIndex - available;
+        for (auto k = to > from ? from + 1 : from; k != (to > from ? to + 1 : to); k += step)
+        {
+            auto inSnapshot = static_cast<int> (k % available);
+            if (inSnapshot < 0)
+                inSnapshot += available;
+            const auto i = wrap (start + inSnapshot);
+            // Fade once per pass. No Dub (nothing kept) always replaces with the newest input.
+            auto keepHere = keepNow;
+            if (keepNow > 0.0f && keepNow < 1.0f)
+            {
+                if (dubClock - lastFaded[i] >= fadeGate)
+                    lastFaded[i] = dubClock;
+                else
+                    keepHere = 1.0f;
+            }
+            left[i] = std::clamp (keepHere * left[i] + valueLeft, -maximumLevel, maximumLevel);
+            right[i] = std::clamp (keepHere * right[i] + valueRight, -maximumLevel, maximumLevel);
         }
     }
 
@@ -392,6 +505,20 @@ private:
     LoopMode shown = LoopMode::tape;
 
     std::array<Grain, 2> grains {};
+
+    bool overdubOn = false;
+    float keep = 1.0f;
+    float dubGain = 0.0f;
+    double heard = 0.0;        // the loop tick being heard this tick, from the snapshot's start
+    double lastHeard = 0.0;
+    bool heardValid = false;
+    float pendingLeft = 0.0f, pendingRight = 0.0f;
+    int pendingCount = 0;
+    // When each loop tick last faded, in ticks of dubClock: Fade acts once per pass.
+    static constexpr std::int64_t neverFaded = std::numeric_limits<std::int64_t>::min() / 2;
+    std::vector<std::int64_t> lastFaded;
+    std::int64_t dubClock = 0;
+    std::int64_t fadeGate = 0;
     double grainPhase = 0.0;
 
     float envelope = 0.0f;

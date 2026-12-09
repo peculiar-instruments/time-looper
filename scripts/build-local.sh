@@ -56,7 +56,8 @@ main() {
     say "Building $(git log -1 --format='%h %s')"
 
     local build=Builds/local
-    cmake -S . -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release
+    # Listening builds include the prototype Tuning panel (off in normal builds).
+    cmake -S . -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DTIMELOOPER_TUNING=ON
     # The build also copies both plugins into ~/Library/Audio/Plug-Ins.
     cmake --build "$build" --target Pamplejuce_AU Pamplejuce_VST3
 
