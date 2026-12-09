@@ -68,7 +68,7 @@ v1 matches the reference pedal's behaviour, described from its public user manua
 - [ ] Mappings saved with the project state, schema-versioned (rule 13).
 - [ ] Realtime: fixed 16 x 128 lookup on the audio thread, lock-free queue to the message thread, applied as host parameter changes with gestures, so automation and GUI agree (rules 3, 11).
 - [ ] Listens on all MIDI channels by default; the host decides what MIDI reaches the plugin.
-- [ ] Needs MIDI input: AU type `aumf` instead of `aufx` (decided 2026-12-08, replaces the #7 choice).
+- [ ] AU type: `aufx` for now (#7). Whether to switch to `aumf` for MIDI input is decided during the MIDI learn work, after the Logic and Live checks below. Switching before release costs nothing; after release it breaks saved Logic projects.
 - [ ] **Host checks before the AU identity freezes:** Logic: normal audio insert works; MIDI reaches the plugin by at least one documented route (instrument slot plus side chain, or the insert's MIDI source if offered); mappings persist after save and reopen. Live: MIDI routed to the VST3 reaches it; mapped controls automate. Working routing written up for users.
 - [ ] **Tests:** a CC flood (queue full) drops or coalesces values without blocking or losing the latest one; changing a mapping while CCs arrive is safe; pickup works on stepped and switch controls, not just knobs.
 
