@@ -31,9 +31,15 @@ PluginEditor::PluginEditor (PluginProcessor& owner)
     auto options = juce::WebBrowserComponent::Options{}
                        .withNativeIntegrationEnabled()
                        .withKeepPageLoadedWhenBrowserIsHidden()
-                       .withResourceProvider (loadResource);
+                       .withResourceProvider (loadResource)
+                       // The UI asks what a knob currently sets, in real units, for its readout.
+                       .withNativeFunction ("describeParameter",
+                                            [&owner] (const juce::Array<juce::var>& args, juce::WebBrowserComponent::NativeFunctionCompletion completion) {
+                                                completion (args.isEmpty() ? juce::String() : owner.describeParameter (args[0].toString()));
+                                            });
 
     std::vector<juce::RangedAudioParameter*> controls;
+    std::vector<juce::RangedAudioParameter*> toggles;
     for (auto* parameter : owner.getParameters())
     {
         if (auto* sliderParameter = dynamic_cast<juce::AudioParameterFloat*> (parameter))
@@ -43,8 +49,27 @@ PluginEditor::PluginEditor (PluginProcessor& owner)
             auto metadata = std::make_unique<juce::DynamicObject>();
             metadata->setProperty ("id", sliderParameter->getParameterID());
             metadata->setProperty ("defaultNormalised", static_cast<double> (parameter->getDefaultValue()));
+
+            // Stepped knobs (e.g. Clock) show the name of each step.
+            const auto& range = sliderParameter->getNormalisableRange();
+            if (range.interval > 0.0f)
+            {
+                juce::Array<juce::var> labels;
+                const auto steps = juce::roundToInt ((range.end - range.start) / range.interval);
+                for (int i = 0; i <= steps; ++i)
+                    labels.add (static_cast<juce::AudioProcessorParameter*> (sliderParameter)->getText (range.convertTo0to1 (range.start + static_cast<float> (i) * range.interval), 32));
+                metadata->setProperty ("valueLabels", labels);
+            }
+
             options = options.withOptionsFrom (*relay)
                           .withInitialisationData ("rotaryParameters", juce::var (metadata.release()));
+        }
+        else if (auto* boolParameter = dynamic_cast<juce::AudioParameterBool*> (parameter))
+        {
+            toggles.push_back (boolParameter);
+            auto& relay = toggleRelays.emplace_back (std::make_unique<juce::WebToggleButtonRelay> (boolParameter->getParameterID()));
+            options = options.withOptionsFrom (*relay)
+                          .withInitialisationData ("toggleParameters", boolParameter->getParameterID());
         }
     }
 
@@ -53,8 +78,10 @@ PluginEditor::PluginEditor (PluginProcessor& owner)
 
     for (std::size_t i = 0; i < controls.size(); ++i)
         attachments.push_back (std::make_unique<juce::WebSliderParameterAttachment> (*controls[i], *relays[i], nullptr));
+    for (std::size_t i = 0; i < toggles.size(); ++i)
+        toggleAttachments.push_back (std::make_unique<juce::WebToggleButtonParameterAttachment> (*toggles[i], *toggleRelays[i], nullptr));
 
-    setSize (360, 280);
+    setSize (640, 490);
     browser->goToURL (juce::WebBrowserComponent::getResourceProviderRoot());
 }
 

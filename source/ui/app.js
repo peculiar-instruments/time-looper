@@ -1,7 +1,50 @@
-import { getSliderState } from "./index.js";
+import { getNativeFunction, getSliderState, getToggleState } from "./index.js";
 import { createRotaryControl } from "./rotary.js";
+import { createSwitchControl } from "./switch.js";
+import { createToggleControl } from "./toggle.js";
 
-const controls = document.querySelector("#controls");
-for (const { id, defaultNormalised } of window.__JUCE__.initialisationData.rotaryParameters) {
-  controls.append(createRotaryControl(id, getSliderState(id), defaultNormalised));
+// Which panel each control sits in. Anything unknown lands in "Output".
+const panels = {
+  proto_wet_mode: "wet", proto_wet_time: "wet", proto_wet_modify: "wet", proto_wet_freeze: "wet",
+  proto_loop_mode: "loop", proto_loop_on: "loop", proto_loop_length: "loop", proto_loop_modify: "loop",
+  proto_clock: "global", proto_routing: "global", proto_mix: "global",
+};
+
+const place = (id, element) =>
+  document.querySelector(`#${panels[id] ?? "global"} .controls`).append(element);
+
+// These knobs mean different things per mode, and their times follow Clock, so the plugin
+// describes them in real units ("375 ms", "Fwd +7 st", "Tape 1x"). They refresh when a
+// control they depend on moves.
+const describe = getNativeFunction("describeParameter");
+const described = ["proto_wet_time", "proto_wet_modify", "proto_loop_length", "proto_loop_modify"];
+const dependsOn = ["proto_clock", "proto_wet_mode", "proto_loop_mode"];
+const describedControls = [];
+
+const data = window.__JUCE__.initialisationData;
+for (const { id, defaultNormalised, valueLabels } of data.rotaryParameters ?? []) {
+  const labels = valueLabels ?? [];
+  // Three-position stepped controls are the pedal's front-panel toggles: draw them as switches.
+  if (labels.length === 3) {
+    place(id, createSwitchControl(id, getSliderState(id), labels));
+    continue;
+  }
+  const format = described.includes(id) ? () => describe(id) : undefined;
+  const control = createRotaryControl(id, getSliderState(id), defaultNormalised, labels, format);
+  if (format) describedControls.push(control);
+  place(id, control);
 }
+// Refresh on host or automation changes (valueChangedEvent) and on changes made in this
+// window, which JUCE's slider state does not report back as events.
+const refreshDescribed = () => describedControls.forEach(control => control.refresh());
+for (const id of dependsOn) {
+  const state = getSliderState(id);
+  state.valueChangedEvent.addListener(refreshDescribed);
+  const setNormalisedValue = state.setNormalisedValue.bind(state);
+  state.setNormalisedValue = value => {
+    setNormalisedValue(value);
+    refreshDescribed();
+  };
+}
+for (const id of data.toggleParameters ?? [])
+  place(id, createToggleControl(id, getToggleState(id)));

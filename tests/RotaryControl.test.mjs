@@ -15,6 +15,7 @@ function element(tagName) {
     attributes: new Map(),
     capturedPointers: [],
     style: { setProperty() {} },
+    dataset: {},
     hidden: false,
     append(...children) { this.children.push(...children); },
     addEventListener(type, callback) { this.events.set(type, callback); },
@@ -137,6 +138,87 @@ test("rotary control sends balanced gestures and follows host automation", async
     updateFromHost(-40);
     dial.trigger("keydown", { key: "ArrowUp" });
     assertGesture(Math.sqrt(0.26) * 80 - 80);
+  } finally {
+    delete globalThis.document;
+    delete globalThis.window;
+  }
+});
+
+test("stepped knob points at the step its label names", async () => {
+  const incoming = new Map();
+  globalThis.document = { createElement: element };
+  globalThis.window = {
+    __JUCE__: {
+      initialisationData: { __juce__sliders: ["mode"], __juce__functions: [], __juce__toggles: [], __juce__comboBoxes: [] },
+      backend: { addEventListener(name, callback) { incoming.set(name, callback); }, emitEvent() {} },
+    },
+  };
+  try {
+    const { getSliderState } = await importSource("../JUCE/modules/juce_gui_extra/native/typescript/webview-interop/dist/index.js");
+    const { createRotaryControl } = await importSource("../source/ui/rotary.js");
+    const control = createRotaryControl("mode", getSliderState("mode"), 0, ["A", "B", "C"]);
+    const [dial, , value] = control.children;
+    const receive = incoming.get("__juce__slidermode");
+    receive({ eventType: "propertiesChanged", name: "Mode", label: "", start: 0, end: 2, interval: 1, skew: 1 });
+    receive({ eventType: "valueChanged", value: 0.8 }); // between A and B, nearer B
+    assert.equal(value.textContent, "B");
+    assert.equal(dial.attributes.get("aria-valuenow"), "0.5");
+  } finally {
+    delete globalThis.document;
+    delete globalThis.window;
+  }
+});
+
+test("three-way switch selects a position, steps on lever click, and follows the host", async () => {
+  const sent = [];
+  const incoming = new Map();
+  globalThis.document = { createElement: element };
+  globalThis.window = {
+    __JUCE__: {
+      initialisationData: { __juce__sliders: ["switch_mode"], __juce__functions: [], __juce__toggles: [], __juce__comboBoxes: [] },
+      backend: {
+        addEventListener(name, callback) { incoming.set(name, callback); },
+        emitEvent(name, event) { sent.push({ name, ...event }); },
+      },
+    },
+  };
+  try {
+    const { getSliderState } = await importSource("../JUCE/modules/juce_gui_extra/native/typescript/webview-interop/dist/index.js");
+    const { createSwitchControl } = await importSource("../source/ui/switch.js");
+    const control = createSwitchControl("switch_mode", getSliderState("switch_mode"), ["Reverb", "Delay", "Slip"]);
+    const [name, body] = control.children;
+    const [slot, names] = body.children;
+    const [lever] = slot.children;
+    const options = names.children;
+    const receive = incoming.get("__juce__sliderswitch_mode");
+    sent.length = 0;
+    receive({ eventType: "propertiesChanged", name: "Wet Mode", label: "", start: 0, end: 2, interval: 1, skew: 1 });
+    receive({ eventType: "valueChanged", value: 0 });
+    assert.equal(name.textContent, "Wet Mode");
+    assert.equal(lever.dataset.position, "0");
+    assert.equal(options[0].attributes.get("aria-checked"), "true");
+
+    const lastValue = () => {
+      assert.deepEqual(sent.map(event => event.eventType), ["sliderDragStarted", "valueChanged", "sliderDragEnded"]);
+      const { value } = sent[1];
+      sent.length = 0;
+      return value;
+    };
+
+    options[2].trigger("click");
+    assert.equal(lastValue(), 2);
+    assert.equal(lever.dataset.position, "2");
+
+    lever.trigger("click");            // steps on, wrapping round to the first position
+    assert.equal(lastValue(), 0);
+
+    control.trigger("keydown", { key: "ArrowDown" });
+    assert.equal(lastValue(), 1);
+
+    receive({ eventType: "valueChanged", value: 2 });   // host automation
+    assert.equal(lever.dataset.position, "2");
+    assert.equal(options[2].attributes.get("aria-checked"), "true");
+    assert.equal(sent.length, 0);
   } finally {
     delete globalThis.document;
     delete globalThis.window;

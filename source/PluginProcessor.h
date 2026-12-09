@@ -1,6 +1,8 @@
 #pragma once
 
+#include "capsules/time-looper/TimeLooperCapsule.h"
 #include "dsp/OutputGain.h"
+#include "engine/TickDomain.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 
 class PluginProcessor : public juce::AudioProcessor
@@ -36,9 +38,24 @@ public:
     void getStateInformation (juce::MemoryBlock& destData) override;
     void setStateInformation (const void* data, int sizeInBytes) override;
 
+    // What a knob currently sets, in real units ("375 ms", "Fwd +7 st"), for the UI.
+    // Empty for parameters the capsule does not describe. Message thread.
+    juce::String describeParameter (const juce::String& id) const;
+
 private:
+    // Current value of a capsule or engine parameter, read lock-free on any thread.
+    float value (const void* parameter) const noexcept;
+    auto getter() const noexcept
+    {
+        return [this] (const auto& parameter) { return value (&parameter); };
+    }
+
     juce::AudioProcessorValueTreeState parameters;
-    const std::atomic<float>& outputGainDb;
+    // (parameter table entry, its atomic value), built once in the constructor.
+    std::vector<std::pair<const void*, const std::atomic<float>*>> values;
+
+    engine::TickDomain tickDomain;
+    timelooper::Capsule capsule;
     dsp::OutputGain outputGain;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PluginProcessor)

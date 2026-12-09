@@ -1,5 +1,7 @@
 #pragma once
 
+#include <array>
+
 namespace params
 {
 struct FloatParameter
@@ -14,5 +16,25 @@ struct FloatParameter
     int versionHint;
 };
 
+// A knob with named positions, e.g. the 11 Clock steps.
+struct SteppedParameter
+{
+    const char* id;
+    const char* name;
+    std::array<const char*, 11> labels;
+    int count;
+    int defaultIndex;
+    int versionHint;
+};
+
+struct BoolParameter
+{
+    const char* id;
+    const char* name;
+    bool defaultValue;
+    int versionHint;
+};
+
+// Engine parameters. Each capsule declares its own table (see capsules/).
 inline constexpr FloatParameter outputGain { "output_gain", "Output Gain", -60.0f, 0.0f, 0.0f, 1.0f, "dB", 1 };
 }

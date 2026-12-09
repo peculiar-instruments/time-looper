@@ -13,9 +13,13 @@ export const fineFactor = 10;
 // - arrow keys, Page Up/Down, Home/End when focused; Shift + arrows = fine
 // - double-click the value text to type a value
 //
+// `format`, if given, turns the knob position (0..1) into its readout, or a promise of it
+// (the plugin describes the knob in real units). An empty result falls back to the
+// plain readout. Call control.refresh() when a control it depends on moves.
+//
 // The knob is a plain element with role="slider". There is no native <input type="range">
 // underneath, so the browser's own slider handling can't fight the drag.
-export function createRotaryControl(id, state, defaultNormalised) {
+export function createRotaryControl(id, state, defaultNormalised, valueLabels = [], format = undefined) {
   const control = document.createElement("div");
   const name = document.createElement("label");
   const dial = document.createElement("div");
@@ -42,11 +46,22 @@ export function createRotaryControl(id, state, defaultNormalised) {
   control.append(dial, name, value, entry);
 
   let ready = false;
+  const stepCount = valueLabels.length > 1 ? valueLabels.length - 1 : 0;
+
+  let formatTicket = 0;
+
+  function displayText(normalised) {
+    if (stepCount) return valueLabels[Math.round(normalised * stepCount)];
+    const { label } = state.properties;
+    return `${state.getScaledValue().toFixed(1)} ${label}`.trim();
+  }
 
   function render() {
     const { name: parameterName, label, start, end } = state.properties;
-    const normalised = state.getNormalisedValue();
-    if (!parameterName || !Number.isFinite(normalised) || end <= start) return;
+    const raw = state.getNormalisedValue();
+    if (!parameterName || !Number.isFinite(raw) || end <= start) return;
+    // Stepped knobs point at the step their label names, never between steps.
+    const normalised = stepCount ? Math.round(raw * stepCount) / stepCount : raw;
 
     ready = true;
     name.textContent = parameterName;
@@ -55,10 +70,23 @@ export function createRotaryControl(id, state, defaultNormalised) {
     dial.removeAttribute("aria-disabled");
     dial.setAttribute("aria-valuenow", String(normalised));
     value.disabled = false;
-    const display = `${state.getScaledValue().toFixed(1)} ${label}`.trim();
     dial.style.setProperty("--angle", `${-135 + 270 * normalised}deg`);
-    value.textContent = display;
-    dial.setAttribute("aria-valuetext", display);
+    const plain = displayText(normalised);
+    if (!format) {
+      show(plain);
+      return;
+    }
+    // Keep the last readout until the new one arrives; only the latest request counts.
+    if (!value.textContent) show(plain);
+    const ticket = ++formatTicket;
+    Promise.resolve(format(normalised)).then(
+      text => { if (ticket === formatTicket) show(text || plain); },
+      () => { if (ticket === formatTicket) show(plain); });
+  }
+
+  function show(text) {
+    value.textContent = text;
+    dial.setAttribute("aria-valuetext", text);
   }
 
   function setWithGesture(normalised) {
@@ -90,6 +118,7 @@ export function createRotaryControl(id, state, defaultNormalised) {
     const delta = drag.y - event.clientY; // screen y grows downwards, so up = more
     if (delta === 0) return;
     drag.y = event.clientY;
+    // Keep the unsnapped position so stepped knobs still move on slow drags.
     drag.normalised = clampUnit(drag.normalised + delta / (dragPixels * (event.shiftKey ? fineFactor : 1)));
     if (!drag.active) {
       state.sliderDragStarted();
@@ -114,15 +143,15 @@ export function createRotaryControl(id, state, defaultNormalised) {
 
   dial.addEventListener("keydown", event => {
     if (!ready) return;
-    const step = event.shiftKey ? 0.001 : 0.01;
+    const step = stepCount ? 1 / stepCount : event.shiftKey ? 0.001 : 0.01;
     const current = state.getNormalisedValue();
     const keys = {
       ArrowUp: current + step,
       ArrowRight: current + step,
       ArrowDown: current - step,
       ArrowLeft: current - step,
-      PageUp: current + 0.1,
-      PageDown: current - 0.1,
+      PageUp: current + (stepCount ? step : 0.1),
+      PageDown: current - (stepCount ? step : 0.1),
       Home: 0,
       End: 1,
     };
@@ -132,6 +161,7 @@ export function createRotaryControl(id, state, defaultNormalised) {
   });
 
   function openEntry() {
+    if (stepCount) return; // stepped knobs: drag, arrows or double-click the knob
     if (value.disabled || !entry.hidden) return;
     entry.value = String(state.getScaledValue());
     entry.removeAttribute("aria-invalid");
@@ -179,5 +209,6 @@ export function createRotaryControl(id, state, defaultNormalised) {
   state.propertiesChangedEvent.addListener(render);
   state.valueChangedEvent.addListener(render);
   render();
+  control.refresh = render;
   return control;
 }

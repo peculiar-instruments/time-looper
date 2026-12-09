@@ -1,5 +1,6 @@
 #include "dsp/OutputGain.h"
 #include "params/Params.h"
+#include "capsules/time-looper/Parameters.h"
 #include <PluginProcessor.h>
 #include <bit>
 #include <catch2/catch_approx.hpp>
@@ -42,13 +43,25 @@ std::vector<float> renderGain (double sampleRate, int blockSize, float startDb, 
     return left;
 }
 
+juce::RangedAudioParameter& getParameter (PluginProcessor& processor, const char* id)
+{
+    for (auto* parameter : processor.getParameters())
+        if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (parameter); ranged != nullptr && ranged->getParameterID() == id)
+            return *ranged;
+    FAIL ("missing parameter " << id);
+    throw std::logic_error ("unreachable");
+}
+
 juce::RangedAudioParameter& getOutputGainParameter (PluginProcessor& processor)
 {
-    REQUIRE (processor.getParameters().size() == 1);
-    auto* gain = dynamic_cast<juce::RangedAudioParameter*> (processor.getParameters()[0]);
-    REQUIRE (gain != nullptr);
-    REQUIRE (gain->getParameterID() == params::outputGain.id);
-    return *gain;
+    return getParameter (processor, params::outputGain.id);
+}
+
+// Mix fully dry: the effect contributes nothing, so these tests see the dry path only.
+void setDryOnly (PluginProcessor& processor)
+{
+    auto& mix = getParameter (processor, timelooper::param::mix.id);
+    mix.setValueNotifyingHost (mix.convertTo0to1 (0.0f));
 }
 }
 
@@ -102,6 +115,7 @@ TEST_CASE ("The processor passes stereo through and duplicates mono", "[buses]")
     }
 
     REQUIRE_FALSE (processor.isBusesLayoutSupported ({ { stereo }, { mono } }));
+    setDryOnly (processor);
     processor.prepareToPlay (48000.0, 37);
     juce::AudioBuffer<float> audio (2, 37);
     for (int i = 0; i < audio.getNumSamples(); ++i)
@@ -140,6 +154,7 @@ TEST_CASE ("Automatable output gain roundtrips in versioned processor state", "[
 
     PluginProcessor restored;
     restored.setStateInformation (state.getData(), static_cast<int> (state.getSize()));
+    setDryOnly (restored);
     auto& restoredParameter = getOutputGainParameter (restored);
     CHECK (restoredParameter.getValue() == Approx (parameter.getValue()));
 
@@ -179,6 +194,7 @@ TEST_CASE ("Bypass preserves dry audio and re-enable ramps to gain changed durin
 
     auto& gain = getOutputGainParameter (processor);
     gain.setValueNotifyingHost (gain.convertTo0to1 (-20.0f));
+    setDryOnly (processor);
     processor.prepareToPlay (48000.0, 960);
     juce::AudioBuffer<float> audio (2, 960);
     juce::MidiBuffer midi;
@@ -236,7 +252,7 @@ TEST_CASE ("Corrupt or non-finite state preserves the active gain", "[state]")
     processor.getStateInformation (state);
     auto xml = juce::AudioProcessor::getXmlFromBinary (state.getData(), static_cast<int> (state.getSize()));
     REQUIRE (xml != nullptr);
-    auto* parameter = xml->getFirstChildElement();
+    auto* parameter = xml->getChildByAttribute ("id", params::outputGain.id);
     REQUIRE (parameter != nullptr);
 
     for (const auto* invalid : { "", "NaN", "inf", "-inf", "1e999", "-10dB", "-61", "1" })

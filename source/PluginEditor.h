@@ -13,8 +13,10 @@ public:
 
 private:
     std::vector<std::unique_ptr<juce::WebSliderRelay>> relays;
+    std::vector<std::unique_ptr<juce::WebToggleButtonRelay>> toggleRelays;
     std::unique_ptr<juce::WebBrowserComponent> browser;
     std::vector<std::unique_ptr<juce::WebSliderParameterAttachment>> attachments;
+    std::vector<std::unique_ptr<juce::WebToggleButtonParameterAttachment>> toggleAttachments;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PluginEditor)
 };
