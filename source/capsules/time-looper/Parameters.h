@@ -27,8 +27,11 @@ inline constexpr SteppedParameter loopMode { "proto_loop_mode", "Loop Mode", { "
 
 inline constexpr BoolParameter wetFreeze { "proto_wet_freeze", "Freeze", false, 1 };
 inline constexpr BoolParameter loopOn { "proto_loop_on", "Loop", false, 1 };
+// Records the clean input on top of the playing loop (pedal: hold the loop footswitch, MIDI
+// CC106). Armed, doing nothing, while the loop is not playing.
+inline constexpr BoolParameter loopOverdub { "proto_loop_overdub", "Overdub", false, 1 };
 
 inline constexpr std::array floats { &mix, &wetTime, &wetModify, &loopLength, &loopModify };
 inline constexpr std::array stepped { &clock, &wetMode, &routing, &loopMode };
-inline constexpr std::array bools { &wetFreeze, &loopOn };
+inline constexpr std::array bools { &wetFreeze, &loopOn, &loopOverdub };
 }

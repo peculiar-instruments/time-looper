@@ -224,3 +224,49 @@ test("three-way switch selects a position, steps on lever click, and follows the
     delete globalThis.window;
   }
 });
+
+test("overdub button: a click latches it, a press held past the hold time is momentary", async () => {
+  globalThis.document = { createElement: element };
+  const { createToggleControl, holdMilliseconds } = await importSource("../source/ui/toggle.js");
+  let value = false;
+  const state = {
+    properties: { name: "Overdub" },
+    getValue: () => value,
+    setValue: v => { value = v; },
+    propertiesChangedEvent: { addListener() {} },
+    valueChangedEvent: { addListener() {} },
+  };
+  const realNow = Date.now;
+  let now = 1000;
+  Date.now = () => now;
+  try {
+    const [button] = createToggleControl("toggle_overdub", state, { holdIsMomentary: true }).children;
+    assert.equal(button.textContent, "Overdub");
+
+    // Short click: on, and it stays on (latched).
+    button.trigger("pointerdown", { button: 0 });
+    now += 100;
+    button.trigger("pointerup");
+    assert.equal(value, true);
+    assert.equal(button.attributes.get("aria-pressed"), "true");
+
+    // Short click while on: off.
+    button.trigger("pointerdown", { button: 0 });
+    now += 100;
+    button.trigger("pointerup");
+    assert.equal(value, false);
+
+    // Held: on while held, off on release.
+    button.trigger("pointerdown", { button: 0 });
+    assert.equal(value, true);
+    now += holdMilliseconds + 50;
+    button.trigger("pointerup");
+    assert.equal(value, false);
+
+    // Keyboard toggles like a latch.
+    button.trigger("keydown", { key: " " });
+    assert.equal(value, true);
+  } finally {
+    Date.now = realNow;
+  }
+});

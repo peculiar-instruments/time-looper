@@ -6,7 +6,7 @@ import { createToggleControl } from "./toggle.js";
 // Which panel each control sits in. Anything unknown lands in "Output".
 const panels = {
   proto_wet_mode: "wet", proto_wet_time: "wet", proto_wet_modify: "wet", proto_wet_freeze: "wet",
-  proto_loop_mode: "loop", proto_loop_on: "loop", proto_loop_length: "loop", proto_loop_modify: "loop",
+  proto_loop_mode: "loop", proto_loop_on: "loop", proto_loop_overdub: "loop", proto_loop_length: "loop", proto_loop_modify: "loop",
   proto_clock: "global", proto_routing: "global", proto_mix: "global",
 };
 
@@ -46,5 +46,23 @@ for (const id of dependsOn) {
     refreshDescribed();
   };
 }
+const momentary = ["proto_loop_overdub"];
 for (const id of data.toggleParameters ?? [])
-  place(id, createToggleControl(id, getToggleState(id)));
+  place(id, createToggleControl(id, getToggleState(id), { holdIsMomentary: momentary.includes(id) }));
+
+// Overdub only records while the loop plays; on with the loop off, it shows as armed.
+{
+  const overdub = getToggleState("proto_loop_overdub");
+  const loop = getToggleState("proto_loop_on");
+  const showArmed = () => {
+    const button = document.getElementById("proto_loop_overdub");
+    if (button) button.dataset.armed = overdub.getValue() && !loop.getValue() ? "true" : "false";
+  };
+  overdub.valueChangedEvent.addListener(showArmed);
+  loop.valueChangedEvent.addListener(showArmed);
+  const setOverdub = overdub.setValue.bind(overdub);
+  overdub.setValue = value => { setOverdub(value); showArmed(); };
+  const setLoop = loop.setValue.bind(loop);
+  loop.setValue = value => { setLoop(value); showArmed(); };
+  showArmed();
+}

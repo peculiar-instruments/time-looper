@@ -206,7 +206,7 @@ TEST_CASE ("Every exposed parameter audibly changes the output at min, mid and m
     entries.push_back ({ param::loopModify.id, { 0.0f, 50.0f, 100.0f }, true, 2.0f });   // Stretch
     entries.push_back ({ param::loopModify.id, { 0.0f, 50.0f, 100.0f }, true, 0.0f });   // Env
     for (const auto* p : param::bools)
-        entries.push_back ({ p->id, { 0.0f, 1.0f }, std::string_view (p->id) == param::loopOn.id });
+        entries.push_back ({ p->id, { 0.0f, 1.0f }, std::string_view (p->id) == param::loopOn.id || std::string_view (p->id) == param::loopOverdub.id });
 
     // Every parameter the plugin exposes must be covered above.
     PluginProcessor probe;

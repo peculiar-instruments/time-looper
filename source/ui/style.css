@@ -133,6 +133,18 @@ h2 {
   color: #ffe1ad;
 }
 
+/* Overdub records while lit (red, like a record light); with the loop off it is armed. */
+#proto_loop_overdub[aria-pressed="true"] {
+  border-color: #ff7a6b;
+  background: #5c2620;
+  color: #ffd2cb;
+}
+
+#proto_loop_overdub[aria-pressed="true"][data-armed="true"] {
+  border-style: dashed;
+  background: #26333e;
+}
+
 /* Three-way toggle switch (Wet Mode, Routing, Loop Mode), like the pedal's toggles. */
 .switch-name { font-size: 13px; }
 

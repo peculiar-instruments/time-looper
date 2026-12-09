@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../../dsp/SafetyClip.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -37,6 +38,8 @@ public:
     static constexpr float fadeStep = 1.0f / 512.0f;
     static constexpr float modeFadeStep = 1.0f / 256.0f;
     static constexpr float holdFadeStep = 1.0f / 64.0f;
+    static constexpr float dubFadeStep = 1.0f / 256.0f;   // overdub in/out, no click
+    static constexpr double dubJumpTicks = 8.0;           // a bigger move is a jump, not playback
 
     // One Modify knob, read by the loop mode (pedal pp. 32-35). Tape and Stretch split the
     // knob into zones, left to right; Env reads it as sensitivity. The zones are not equal:
@@ -127,6 +130,12 @@ public:
         sliceTicks = sliceFor (length);
     }
 
+    // Overdub (pedal pp. 30-31): while on and the loop plays, the clean input is recorded on
+    // top of the loop at the point being heard. While the loop is not playing it is armed and
+    // does nothing (the always-listening capture carries on as usual).
+    void setOverdub (bool on) noexcept { overdubOn = on; }
+    bool isOverdubbing() const noexcept { return playing && dubGain > 0.0f; }
+
     // True while Loop is on but still gathering enough audio before it plays.
     bool isWaiting() const noexcept { return engaged && !playing; }
     bool isPlaying() const noexcept { return playing; }
@@ -147,6 +156,8 @@ public:
             modeGain = 1.0f;
             shown = requestedMode;
             startMode();
+            dubGain = 0.0f;
+            heardValid = false;
         }
 
         if (!playing)
@@ -193,6 +204,13 @@ public:
         const auto level = gain * modeGain;
         outLeft = level * l;
         outRight = level * r;
+
+        // Overdub fades in and out, and stays out while the loop or a mode change fades, so
+        // it never records across a jump in the play point. Only the clean input is recorded
+        // (p. 30): the wet is heard but never fed back into the loop.
+        const auto dubbing = overdubOn && engaged && requestedMode == shown;
+        dubGain = dubbing ? std::min (1.0f, dubGain + dubFadeStep) : std::max (0.0f, dubGain - dubFadeStep);
+        overdub (detectLeft * dubGain, detectRight * dubGain);
     }
 
 private:
@@ -279,6 +297,7 @@ private:
         position = windowStart + inWindow;
 
         sample (position, available, l, r);
+        heard = position;
         const auto edge = edgeFade (inWindow, spanD);
         l *= edge;
         r *= edge;
@@ -299,6 +318,11 @@ private:
         sample (grains[1].start + grains[1].offset, span, bl, br);
         l = a * al + (1.0f - a) * bl;
         r = a * ar + (1.0f - a) * br;
+        // The louder grain is what is heard; it always plays at normal speed.
+        const auto& loud = a >= 0.5f ? grains[0] : grains[1];
+        heard = std::fmod (loud.start + loud.offset, static_cast<double> (span));
+        if (heard < 0.0)
+            heard += static_cast<double> (span);
         grains[0].offset += 1.0;
         grains[1].offset += 1.0;
 
@@ -347,6 +371,9 @@ private:
 
         l = ll;
         r = lr;
+        heard = holdGain >= 0.5f ? std::fmod (sliceStart + slicePosition, spanD) : position;
+        if (heard < 0.0)
+            heard += spanD;
         if (holdGain > 0.0f)
         {
             float sl, sr;
@@ -364,6 +391,53 @@ private:
             position += 1.0;
             if (position >= spanD)
                 position -= spanD;
+        }
+    }
+
+    // Records the input where the loop is being heard. Each tick the play point moves on by
+    // the playback speed; the input is spread over every loop tick it passed (2x, 4x) or
+    // averaged into the one it reached (0.5x), so it plays back at the pitch it was played
+    // whenever the loop runs at the speed it was recorded at, and stays where it was played
+    // when Clock moves (p. 31). Anything above the safety knee is bent, never wrapped.
+    void overdub (float inLeft, float inRight) noexcept
+    {
+        const auto now = heard;
+        if (!heardValid || std::abs (now - lastHeard) > dubJumpTicks)
+        {
+            // First tick, a loop wrap, or a grain switch: start again from here.
+            lastHeard = now;
+            heardValid = true;
+            pendingLeft = pendingRight = 0.0f;
+            pendingCount = 0;
+            return;
+        }
+        pendingLeft += inLeft;
+        pendingRight += inRight;
+        ++pendingCount;
+
+        const auto from = static_cast<long> (std::floor (lastHeard));
+        const auto to = static_cast<long> (std::floor (now));
+        lastHeard = now;
+        if (from == to)
+            return;
+
+        const auto valueLeft = pendingLeft / static_cast<float> (pendingCount);
+        const auto valueRight = pendingRight / static_cast<float> (pendingCount);
+        pendingLeft = pendingRight = 0.0f;
+        pendingCount = 0;
+        if (valueLeft == 0.0f && valueRight == 0.0f)
+            return;
+
+        const auto step = to > from ? 1L : -1L;
+        const auto start = endIndex - available;
+        for (auto k = to > from ? from + 1 : from; k != (to > from ? to + 1 : to); k += step)
+        {
+            auto inSnapshot = static_cast<int> (k % available);
+            if (inSnapshot < 0)
+                inSnapshot += available;
+            const auto i = wrap (start + inSnapshot);
+            left[i] = dsp::safetyClip (left[i] + valueLeft);
+            right[i] = dsp::safetyClip (right[i] + valueRight);
         }
     }
 
@@ -392,6 +466,14 @@ private:
     LoopMode shown = LoopMode::tape;
 
     std::array<Grain, 2> grains {};
+
+    bool overdubOn = false;
+    float dubGain = 0.0f;
+    double heard = 0.0;        // the loop tick being heard this tick, from the snapshot's start
+    double lastHeard = 0.0;
+    bool heardValid = false;
+    float pendingLeft = 0.0f, pendingRight = 0.0f;
+    int pendingCount = 0;
     double grainPhase = 0.0;
 
     float envelope = 0.0f;
