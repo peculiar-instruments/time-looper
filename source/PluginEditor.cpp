@@ -83,9 +83,9 @@ PluginEditor::PluginEditor (PluginProcessor& owner)
     for (std::size_t i = 0; i < toggles.size(); ++i)
         toggleAttachments.push_back (std::make_unique<juce::WebToggleButtonParameterAttachment> (*toggles[i], *toggleRelays[i], nullptr));
 
-    // The page is drawn at 960 x 600 (680 with the prototype Tuning panel) and scales to
+    // The page is drawn at 1000 x 620 (700 with the prototype Tuning panel) and scales to
     // the window, so the window resizes at a fixed aspect ratio.
-    const auto width = 960, height = TIMELOOPER_TUNING ? 680 : 600;
+    const auto width = 1000, height = TIMELOOPER_TUNING ? 700 : 620;
     setResizable (true, true);
     setResizeLimits (width * 3 / 4, height * 3 / 4, width * 2, height * 2);
     getConstrainer()->setFixedAspectRatio (static_cast<double> (width) / height);

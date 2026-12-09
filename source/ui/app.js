@@ -8,7 +8,8 @@ import { createLoopDisplay } from "./display.js";
 const panels = {
   proto_wet_mode: "wet", proto_wet_time: "wet", proto_wet_modify: "wet", proto_wet_freeze: "wet",
   proto_loop_mode: "loop", proto_loop_on: "loop", proto_loop_overdub: "loop", proto_loop_fade: "loop", proto_loop_no_dub: "loop", proto_loop_length: "loop", proto_loop_modify: "loop",
-  proto_clock: "clock", proto_routing: "clock", proto_mix: "clock",
+  proto_routing: "wet",
+  proto_clock: "clock", proto_mix: "clock", output_gain: "clock",
   proto_tune_fade_floor: "tuning",
 };
 

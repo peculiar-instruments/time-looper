@@ -8,8 +8,8 @@
 
 :root {
   color-scheme: dark;
-  --design-w: 960px;
-  --design-h: 600px;
+  --design-w: 1000px;
+  --design-h: 620px;
   --serif: "PI Serif", "Cormorant Garamond", Georgia, serif;
   --sans: "PI Sans", system-ui, -apple-system, sans-serif;
   --enamel: #1d3a2a;
@@ -29,8 +29,8 @@
 }
 
 html, body { margin: 0; height: 100%; overflow: hidden; background: #2a160b; }
-body.tuning-build { --design-h: 680px; }
-body.tuning-build .faceplate { grid-template-rows: auto 1fr auto auto; }
+body.tuning-build { --design-h: 700px; }
+body.tuning-build .faceplate { grid-template-rows: auto minmax(0, 1fr) auto auto; }
 
 .stage {
   width: var(--design-w);
@@ -56,7 +56,7 @@ body.tuning-build .faceplate { grid-template-rows: auto 1fr auto auto; }
   box-sizing: border-box;
   padding: 16px 26px 22px;
   display: grid;
-  grid-template-rows: auto 1fr auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
   gap: 16px;
   border-radius: 8px;
   background:
@@ -136,7 +136,8 @@ body.tuning-build .faceplate { grid-template-rows: auto 1fr auto auto; }
 /* Hero: the loop window and the Clock. */
 .hero {
   display: grid;
-  grid-template-columns: 1fr 196px;
+  grid-template-columns: minmax(0, 1fr) 196px;
+  grid-template-rows: minmax(0, 1fr);
   gap: 18px;
   min-height: 0;
 }
@@ -214,11 +215,11 @@ body.tuning-build .faceplate { grid-template-rows: auto 1fr auto auto; }
   background: var(--enamel);
 }
 
-.clock-panel { border: none; box-shadow: none; }
+.clock-panel { border: none; box-shadow: none; min-height: 0; overflow: hidden; }
 
 .deck {
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 14px;
 }
 .deck .panel { padding: 18px 10px 8px; }
@@ -238,7 +239,7 @@ body.tuning-build .faceplate { grid-template-rows: auto 1fr auto auto; }
   position: relative;
   width: 64px;
   height: 64px;
-  margin: 8px 8px 4px;
+  margin: 8px 4px 4px;
   border-radius: 50%;
   background: url("./knob.png") center / 112% 112% no-repeat;
   cursor: ns-resize;
@@ -311,11 +312,9 @@ body.tuning-build .faceplate { grid-template-rows: auto 1fr auto auto; }
 }
 
 .control:hover > .rotary-value,
-.control:has(.dial:active) > .rotary-value,
-.control:has(.dial:focus-visible) > .rotary-value { opacity: 1; pointer-events: auto; cursor: text; }
+.control:has(.dial:active) > .rotary-value { opacity: 1; pointer-events: auto; cursor: text; }
 .control:hover > label,
-.control:has(.dial:active) > label,
-.control:has(.dial:focus-visible) > label { opacity: 0; }
+.control:has(.dial:active) > label { opacity: 0; }
 .rotary-entry:not([hidden]) { opacity: 1; pointer-events: auto; outline: none; }
 .rotary-entry[aria-invalid="true"] { box-shadow: 0 0 0 1px var(--record); }
 
@@ -435,3 +434,7 @@ body.tuning-build .faceplate { grid-template-rows: auto 1fr auto auto; }
 .panel.tuning h2 { color: var(--lamp); left: 70px; }
 .panel.tuning h2 small { font: 600 11px var(--sans); letter-spacing: .06em; text-transform: none; }
 .panel.tuning .controls { justify-content: flex-start; padding-left: 12px; }
+
+/* Small knobs under the Clock (Mix, Output Gain): smaller names so two fit side by side. */
+.clock-panel .control:not([data-param="proto_clock"]) .dial { width: 56px; height: 56px; }
+.clock-panel .control:not([data-param="proto_clock"]) > label { font-size: 12px; letter-spacing: .12em; }
