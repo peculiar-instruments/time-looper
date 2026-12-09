@@ -57,6 +57,33 @@ PluginEditor::PluginEditor (PluginProcessor& owner)
                                                 completion (juce::var (frame));
                                             })
                        .withInitialisationData ("loopDisplay", true)
+                       // MIDI learn (midi.js): arm, cancel, forget, and what is mapped where.
+                       .withNativeFunction ("midiLearn",
+                                            [&owner] (const juce::Array<juce::var>& args, juce::WebBrowserComponent::NativeFunctionCompletion completion) {
+                                                if (!args.isEmpty())
+                                                    owner.midiLearn (args[0].toString());
+                                                completion ({});
+                                            })
+                       .withNativeFunction ("midiCancelLearn",
+                                            [&owner] (const juce::Array<juce::var>&, juce::WebBrowserComponent::NativeFunctionCompletion completion) {
+                                                owner.midiCancelLearn();
+                                                completion ({});
+                                            })
+                       .withNativeFunction ("midiForget",
+                                            [&owner] (const juce::Array<juce::var>& args, juce::WebBrowserComponent::NativeFunctionCompletion completion) {
+                                                if (!args.isEmpty())
+                                                    owner.midiForget (args[0].toString());
+                                                completion ({});
+                                            })
+                       .withNativeFunction ("midiForgetAll",
+                                            [&owner] (const juce::Array<juce::var>&, juce::WebBrowserComponent::NativeFunctionCompletion completion) {
+                                                owner.midiForgetAll();
+                                                completion ({});
+                                            })
+                       .withNativeFunction ("midiState",
+                                            [&owner] (const juce::Array<juce::var>&, juce::WebBrowserComponent::NativeFunctionCompletion completion) {
+                                                completion (owner.midiState());
+                                            })
                        // The UI asks what a knob currently sets, in real units, for its readout.
                        .withNativeFunction ("describeParameter",
                                             [&owner] (const juce::Array<juce::var>& args, juce::WebBrowserComponent::NativeFunctionCompletion completion) {

@@ -2,11 +2,13 @@
 
 #include "capsules/time-looper/TimeLooperCapsule.h"
 #include "dsp/OutputGain.h"
+#include "engine/MidiLearn.h"
 #include "engine/Ramp.h"
 #include "engine/TickDomain.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 
-class PluginProcessor : public juce::AudioProcessor
+class PluginProcessor : public juce::AudioProcessor,
+                        private juce::Timer
 {
 public:
     PluginProcessor();
@@ -50,7 +52,22 @@ public:
     // What the loop window draws: the loop's peaks, playhead and layers. Any thread; lock-free.
     const timelooper::Looper::Display& loopDisplay() const noexcept { return capsule.loopDisplay(); }
 
+    // MIDI learn (engine/MidiLearn.h). Message thread. Controls are named by parameter ID.
+    void midiLearn (const juce::String& id);
+    void midiCancelLearn();
+    void midiForget (const juce::String& id);
+    void midiForgetAll();
+    // { learning: id or "", mappings: { id: [ "CC 21", "CC 7 ch 2" ] } } for the UI.
+    juce::var midiState() const;
+    // Applies the CCs that arrived since the last call. Runs on a 10 ms timer; public so
+    // tests can call it without a message loop.
+    void applyMidi();
+
 private:
+    void timerCallback() override { applyMidi(); }
+    void receiveMidi (const juce::MidiBuffer& midi) noexcept;
+    int parameterIndex (const juce::String& id) const;
+
     // Current value of a capsule or engine parameter, read lock-free on any thread.
     float value (const void* parameter) const noexcept;
     auto getter() const noexcept
@@ -71,6 +88,8 @@ private:
     dsp::OutputGain outputGain;
     dsp::OutputGain inputTrim;   // the same ramped gain, at the input
     std::atomic<float> inputPeak { 0.0f };
+    engine::MidiInbox midiInbox;
+    engine::MidiLearn learn;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PluginProcessor)
 };

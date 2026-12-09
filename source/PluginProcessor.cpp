@@ -16,6 +16,10 @@ constexpr auto schemaKey = "schemaVersion";
 constexpr int schemaVersion = 1;
 // The development ID of the output gain before #7 fixed it as output_gain; old states are migrated.
 constexpr auto draftOutputGainId = "draft_output_gain";
+// MIDI learn mappings, saved beside the parameters: <MIDI_MAP><MAP param channel cc/></MIDI_MAP>.
+// Channel is 1..16 as people count them.
+constexpr auto midiMapTag = "MIDI_MAP";
+constexpr auto momentaryIds = std::array { "proto_loop_overdub" };
 
 struct ParameterBounds
 {
@@ -62,6 +66,8 @@ bool isValidState (juce::XmlElement& xml)
     int count = 0;
     for (const auto* child : xml.getChildIterator())
     {
+        if (child->hasTagName (midiMapTag))
+            continue;   // MIDI mappings: read separately, bad entries skipped
         if (!child->hasTagName ("PARAM"))
             return false;
 
@@ -133,6 +139,28 @@ juce::AudioProcessorValueTreeState::ParameterLayout makeParameterLayout()
     return layout;
 }
 
+// How MIDI moves each parameter, in getParameters() order.
+std::vector<engine::MidiTarget> midiTargets (const juce::AudioProcessor& processor)
+{
+    std::vector<engine::MidiTarget> kinds;
+    for (const auto* p : processor.getParameters())
+    {
+        const auto* ranged = dynamic_cast<const juce::RangedAudioParameter*> (p);
+        const auto id = ranged != nullptr ? ranged->getParameterID() : juce::String();
+        if (dynamic_cast<const juce::AudioParameterBool*> (p) != nullptr)
+        {
+            const auto momentary = std::any_of (momentaryIds.begin(), momentaryIds.end(), [&] (const char* m) { return id == m; });
+            kinds.push_back (momentary ? engine::MidiTarget::momentary : engine::MidiTarget::toggle);
+            continue;
+        }
+        // The pedal's 3-way switches are stepped parameters with three positions.
+        const auto& range = ranged->getNormalisableRange();
+        const auto threeWay = range.interval >= 1.0f && juce::approximatelyEqual (range.end - range.start, 2.0f);
+        kinds.push_back (threeWay ? engine::MidiTarget::switch3 : engine::MidiTarget::continuous);
+    }
+    return kinds;
+}
+
 const std::atomic<float>& raw (juce::AudioProcessorValueTreeState& state, const char* id)
 {
     auto* value = state.getRawParameterValue (id);
@@ -145,7 +173,8 @@ PluginProcessor::PluginProcessor()
     : AudioProcessor (BusesProperties()
                           .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
-      parameters (*this, nullptr, stateType, makeParameterLayout())
+      parameters (*this, nullptr, stateType, makeParameterLayout()),
+      learn (midiTargets (*this))
 {
     const auto add = [this] (const auto* p) { values.emplace_back (p, &raw (parameters, p->id)); };
     for (const auto* p : engineFloats)
@@ -156,6 +185,85 @@ PluginProcessor::PluginProcessor()
         add (p);
     for (const auto* p : capsuleParams::bools)
         add (p);
+    startTimer (10);
+}
+
+//==============================================================================
+// MIDI learn. CCs are noted on the audio thread (receiveMidi) and applied here, on the
+// message thread, as host parameter changes with gestures.
+
+int PluginProcessor::parameterIndex (const juce::String& id) const
+{
+    const auto& all = getParameters();
+    for (int i = 0; i < all.size(); ++i)
+        if (const auto* ranged = dynamic_cast<const juce::RangedAudioParameter*> (all[i]); ranged != nullptr && ranged->getParameterID() == id)
+            return i;
+    return -1;
+}
+
+void PluginProcessor::midiLearn (const juce::String& id)
+{
+    if (const auto index = parameterIndex (id); index >= 0)
+        learn.arm (midiInbox, index);
+}
+
+void PluginProcessor::midiCancelLearn() { learn.cancel (midiInbox); }
+
+void PluginProcessor::midiForget (const juce::String& id)
+{
+    if (const auto index = parameterIndex (id); index >= 0)
+        learn.forget (index);
+}
+
+void PluginProcessor::midiForgetAll() { learn.forgetAll(); }
+
+juce::var PluginProcessor::midiState() const
+{
+    const auto& all = getParameters();
+    const auto idOf = [&] (int index) {
+        const auto* ranged = dynamic_cast<const juce::RangedAudioParameter*> (all[index]);
+        return ranged != nullptr ? ranged->getParameterID() : juce::String();
+    };
+    auto* mappings = new juce::DynamicObject();
+    for (const auto& m : learn.all())
+    {
+        const auto id = idOf (m.target);
+        auto list = mappings->getProperty (id);
+        if (!list.isArray())
+            list = juce::Array<juce::var>();
+        const auto channel = engine::midiChannelOf (m.slot) + 1;
+        list.append ("CC " + juce::String (engine::midiControllerOf (m.slot)) + (channel > 1 ? " ch " + juce::String (channel) : juce::String()));
+        mappings->setProperty (id, list);
+    }
+    auto* state = new juce::DynamicObject();
+    const auto armed = learn.armed();
+    state->setProperty ("learning", armed >= 0 ? idOf (armed) : juce::String());
+    state->setProperty ("mappings", juce::var (mappings));
+    return juce::var (state);
+}
+
+void PluginProcessor::applyMidi()
+{
+    const auto& all = getParameters();
+    learn.apply (
+        midiInbox,
+        [&] (int index) { return all[index]->getValue(); },
+        [&] (int index, float value) {
+            auto* p = all[index];
+            if (juce::approximatelyEqual (p->getValue(), value))
+                return;
+            p->beginChangeGesture();
+            p->setValueNotifyingHost (value);
+            p->endChangeGesture();
+        });
+}
+
+void PluginProcessor::receiveMidi (const juce::MidiBuffer& midi) noexcept
+{
+    // Raw bytes, so nothing is built or allocated: a CC is 0xBn, controller, value.
+    for (const auto meta : midi)
+        if (meta.numBytes >= 3 && (meta.data[0] & 0xf0) == 0xb0)
+            midiInbox.receive (meta.data[0] & 0x0f, meta.data[1] & 0x7f, meta.data[2] & 0x7f);
 }
 
 juce::String PluginProcessor::describeParameter (const juce::String& id) const
@@ -268,7 +376,7 @@ bool PluginProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
         && (input == juce::AudioChannelSet::mono() || input == juce::AudioChannelSet::stereo());
 }
 
-void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&) noexcept
+void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) noexcept
 #if defined(__clang__)
  #if __has_feature(realtime_sanitizer) && __has_cpp_attribute(clang::nonblocking)
     [[clang::nonblocking]]
@@ -276,6 +384,7 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
 #endif
 {
     juce::ScopedNoDenormals noDenormals;
+    receiveMidi (midi);
     const auto get = getter();
     capsule.set (timelooper::Capsule::read (get));
     tickDomain.setTickRate (timelooper::Capsule::tickRate (get));
@@ -341,8 +450,10 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
     dsp::safetyClip (outLeft, outRight, samples);
 }
 
-void PluginProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void PluginProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
+    // Learning and mapped controls still work while bypassed.
+    receiveMidi (midi);
     // Keep the last rendered gain. On re-enable, ramp from it towards the latest parameter value.
     if (getTotalNumInputChannels() == 1)
         buffer.copyFrom (1, 0, buffer, 0, 0, buffer.getNumSamples());
@@ -367,7 +478,20 @@ void PluginProcessor::getStateInformation (juce::MemoryBlock& destData)
     auto state = parameters.copyState();
     state.setProperty (schemaKey, schemaVersion, nullptr);
     if (auto xml = state.createXml())
+    {
+        auto* map = xml->createNewChildElement (midiMapTag);
+        for (const auto& m : learn.all())
+        {
+            const auto* ranged = dynamic_cast<const juce::RangedAudioParameter*> (getParameters()[m.target]);
+            if (ranged == nullptr)
+                continue;
+            auto* entry = map->createNewChildElement ("MAP");
+            entry->setAttribute ("param", ranged->getParameterID());
+            entry->setAttribute ("channel", engine::midiChannelOf (m.slot) + 1);
+            entry->setAttribute ("cc", engine::midiControllerOf (m.slot));
+        }
         copyXmlToBinary (*xml, destData);
+    }
 }
 
 void PluginProcessor::setStateInformation (const void* data, int sizeInBytes)
@@ -378,6 +502,24 @@ void PluginProcessor::setStateInformation (const void* data, int sizeInBytes)
     if (auto xml = getXmlFromBinary (data, sizeInBytes);
         xml != nullptr && isValidState (*xml))
     {
+        // MIDI mappings: entries for unknown controls or out-of-range numbers are skipped.
+        // A project saved without any is loaded as having none.
+        std::vector<engine::MidiLearn::Mapping> mappings;
+        if (auto* map = xml->getChildByName (midiMapTag))
+        {
+            for (const auto* entry : map->getChildWithTagNameIterator ("MAP"))
+            {
+                const auto channel = entry->getIntAttribute ("channel", 0) - 1;
+                const auto cc = entry->getIntAttribute ("cc", -1);
+                const auto index = parameterIndex (entry->getStringAttribute ("param"));
+                if (index >= 0 && channel >= 0 && channel < engine::midiChannels && cc >= 0 && cc < engine::midiControllers)
+                    mappings.push_back ({ engine::midiSlot (channel, cc), index });
+            }
+            xml->removeChildElement (map, true);
+        }
+        learn.replace (mappings);
+        learn.startPickup();
+
         // Drop parameters this build doesn't know, so they aren't saved again.
         for (auto* child = xml->getFirstChildElement(); child != nullptr;)
         {

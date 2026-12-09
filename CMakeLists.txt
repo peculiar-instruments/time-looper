@@ -79,7 +79,10 @@ juce_add_plugin("${PROJECT_NAME}"
 
     PLUGIN_MANUFACTURER_CODE Pcul
     PLUGIN_CODE TmLp
-    AU_MAIN_TYPE kAudioUnitType_Effect
+    # MIDI in for MIDI learn: an AU "MIDI-controlled effect" (aumf), decided 2026-12-08
+    # (docs/BEHAVIOUR.md, MIDI control). Still an audio effect slot in Logic.
+    NEEDS_MIDI_INPUT TRUE
+    AU_MAIN_TYPE kAudioUnitType_MusicEffect
     FORMATS "${FORMATS}"
 
     # The name of your final executable
@@ -120,6 +123,7 @@ juce_add_binary_data(TimeLooperUI
         source/ui/toggle.js
         source/ui/switch.js
         source/ui/display.js
+        source/ui/midi.js
         source/ui/knob.png
         source/ui/knob-large.png
         source/ui/enamel.png

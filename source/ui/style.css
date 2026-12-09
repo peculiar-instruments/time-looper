@@ -476,3 +476,48 @@ input { user-select: text; -webkit-user-select: text; }
 .input-meter[data-hot="true"] .input-meter-bar { background: var(--lamp); }
 .input-meter[data-clip="true"] { box-shadow: inset 0 1px 2px rgba(0,0,0,.8), 0 0 0 1px var(--record), 0 0 6px var(--record); }
 .input-meter[data-clip="true"] .input-meter-bar { background: var(--record); }
+
+/* MIDI learn (midi.js): the armed control pulses; mapped ones wear their CC. */
+[data-midi-learning="true"] { outline: 2px solid #9fd8ff; outline-offset: 4px; border-radius: 10px; animation: midi-learn 1s ease-in-out infinite; }
+@keyframes midi-learn { 50% { outline-color: rgba(159, 216, 255, .15); } }
+.midi-badge {
+  position: absolute;
+  top: -6px;
+  right: -4px;
+  z-index: 3;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: rgba(11, 21, 16, .85);
+  color: #9fd8ff;
+  font: 600 9px/1.3 var(--sans);
+  letter-spacing: .06em;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.midi-badge[data-learning="true"] { color: var(--glass); background: #9fd8ff; }
+.midi-menu {
+  position: fixed;
+  z-index: 100;
+  min-width: 190px;
+  padding: 4px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: #1a120b;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .55);
+  font: 600 12px/1 var(--sans);
+  letter-spacing: .04em;
+  color: var(--cream);
+}
+.midi-menu button {
+  display: block;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.midi-menu button:hover, .midi-menu button:focus-visible { outline: none; background: rgba(255, 207, 122, .16); }
+.midi-menu-hint { padding: 6px 10px 4px; color: var(--cream-dim); font-size: 10px; letter-spacing: .12em; text-transform: uppercase; }

@@ -3,6 +3,7 @@ import { createRotaryControl } from "./rotary.js";
 import { createSwitchControl } from "./switch.js";
 import { createToggleControl } from "./toggle.js";
 import { createLoopDisplay } from "./display.js";
+import { setUpMidiLearn } from "./midi.js";
 
 // macOS Force Click (pressing a trackpad down firmly, easy to do while holding Overdub)
 // would open Look Up on whatever is under the pointer. Cancel it as it begins; the press
@@ -163,3 +164,6 @@ if (data.inputMeter && document.querySelector('[data-param="input_trim"]')) {
 const field = id => document.getElementById(`status-${id}`);
 createLoopDisplay(document.getElementById("scope"),
   { loop: field("loop"), tags: field("tags"), length: field("length"), wet: field("wet"), clock: field("clock") });
+
+// Right-click any control to MIDI learn it (midi.js).
+setUpMidiLearn();
