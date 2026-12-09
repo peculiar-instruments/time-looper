@@ -3,6 +3,7 @@
 #include "TickMath.h"
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -111,6 +112,75 @@ public:
         holdGain = 0.0f;
         modeGain = 1.0f;
         shown = requestedMode;
+        layers = 0;
+        dubPasses = 0.0;
+        scanBin = scanIndex = 0;
+        scanPeak = 0.0f;
+    }
+
+    // The loop window in the UI (display.js). The audio thread writes it, any thread reads
+    // it, lock-free. `peaks` are the loudest sample in each of `displayBins` equal parts of
+    // what the window shows: while listening, the audio the loop would catch if engaged now
+    // (the last full or half buffer); while playing, the caught loop. `position` is the
+    // playhead 0..1 (1 while listening: the newest audio is at the right). `windowStart` is
+    // where Tape's Length window begins, 0..1 (0 in the other modes). `layers` counts
+    // overdubbed passes, 1 for a fresh loop, 0 while listening.
+    static constexpr int displayBins = 512;
+    struct Display
+    {
+        std::array<std::atomic<float>, displayBins> peaks {};
+        std::atomic<float> position { 1.0f };
+        std::atomic<float> windowStart { 0.0f };
+        std::atomic<int> layers { 0 };
+    };
+    const Display& display() const noexcept { return shownDisplay; }
+
+    // Measures up to `budget` samples of the loop buffer for the display, carrying on where
+    // the last call stopped, so the whole picture refreshes every so often at a fixed cost.
+    // Audio thread only (it reads the buffer). Never allocates; at most `budget` reads and
+    // one pass over the bins.
+    void scanDisplay (int budget) noexcept
+    {
+        const auto extent = playing ? available : std::min (recorded, capacity);
+        if (extent <= 0)
+        {
+            for (auto& peak : shownDisplay.peaks)
+                peak.store (0.0f, std::memory_order_relaxed);
+            shownDisplay.position.store (1.0f, std::memory_order_relaxed);
+            shownDisplay.windowStart.store (0.0f, std::memory_order_relaxed);
+            shownDisplay.layers.store (0, std::memory_order_relaxed);
+            return;
+        }
+
+        // Where the shown audio starts in the buffer, oldest first.
+        const auto base = playing ? endIndex - available : writeIndex - extent;
+        const auto extentD = static_cast<double> (extent);
+        const auto tape = (playing ? shown : requestedMode) == LoopMode::tape;
+        const auto tapeSpan = std::min (length, extent);
+        shownDisplay.position.store (playing ? static_cast<float> (std::clamp (heard / extentD, 0.0, 1.0)) : 1.0f, std::memory_order_relaxed);
+        shownDisplay.windowStart.store (tape ? static_cast<float> (extent - tapeSpan) / static_cast<float> (extent) : 0.0f, std::memory_order_relaxed);
+        shownDisplay.layers.store (playing ? layers : 0, std::memory_order_relaxed);
+
+        for (int visited = 0; budget > 0 && visited <= displayBins; ++visited)
+        {
+            const auto from = static_cast<int> (static_cast<std::int64_t> (scanBin) * extent / displayBins);
+            const auto to = std::max (from + 1, static_cast<int> (static_cast<std::int64_t> (scanBin + 1) * extent / displayBins));
+            auto i = std::clamp (scanIndex, from, to);
+            for (; i < to && budget > 0; ++i, --budget)
+            {
+                const auto at = wrap (base + i);
+                scanPeak = std::max ({ scanPeak, std::abs (left[at]), std::abs (right[at]) });
+            }
+            if (i < to)
+            {
+                scanIndex = i;
+                break;
+            }
+            shownDisplay.peaks[static_cast<std::size_t> (scanBin)].store (std::min (1.0f, scanPeak), std::memory_order_relaxed);
+            scanPeak = 0.0f;
+            scanBin = scanBin + 1 == displayBins ? 0 : scanBin + 1;
+            scanIndex = 0;
+        }
     }
 
     // modify 0..1: Tape speed zone, Stretch zone, or Env sensitivity (1 = triggers on the
@@ -196,6 +266,8 @@ public:
             startMode();
             dubGain = 0.0f;
             heardValid = false;
+            layers = 1;
+            dubPasses = 0.0;
         }
 
         if (!playing)
@@ -262,6 +334,17 @@ public:
         ++dubClock;
         const auto period = static_cast<double> (window()) / (shown == LoopMode::tape ? std::max (0.0625, static_cast<double> (std::abs (speed))) : 1.0);
         fadeGate = static_cast<std::int64_t> (0.9 * period);
+        // For the display: every full pass recorded while overdubbing adds a layer. No Dub
+        // replaces the loop instead, so it stays one layer.
+        if (dubGain >= 1.0f && keep > 0.0f)
+        {
+            dubPasses += 1.0 / std::max (1.0, period);
+            if (dubPasses >= 1.0)
+            {
+                dubPasses -= 1.0;
+                ++layers;
+            }
+        }
         // Keep fades with the overdub too, so Fade and No Dub never cut in or out.
         overdub (detectLeft * dubGain, detectRight * dubGain, 1.0f - dubGain * (1.0f - keep));
     }
@@ -556,6 +639,14 @@ private:
 
     SpreadFade spread;
     PanSweep pan, envPan;
+
+    // The display (see scanDisplay).
+    Display shownDisplay;
+    int layers = 0;
+    double dubPasses = 0.0;
+    int scanBin = 0;
+    int scanIndex = 0;
+    float scanPeak = 0.0f;
 
     float envelope = 0.0f;
     bool holding = false;

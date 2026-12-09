@@ -332,6 +332,9 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
         done += count;
         samplesSeen += count;
     }
+    // The loop window: measure a little more of the loop buffer, about 8 buffer samples per
+    // host sample, so the whole loop is redrawn every 0.2 s or so at any block size.
+    capsule.scanLoopDisplay (std::max (256, 8 * samples));
     outputGain.process (outLeft, outRight, outLeft, outRight, samples, value (&params::outputGain));
     // Dry and wet are both at unity at Mix noon, and the loop adds on top: keep the sum
     // under 0 dBFS without changing anything below the knee.

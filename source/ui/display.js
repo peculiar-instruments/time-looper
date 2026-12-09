@@ -5,9 +5,11 @@ import { getNativeFunction, getSliderState, getToggleState } from "./index.js";
 // steps, coarser as the Clock drops.
 //
 // Audio comes from the processor through the native function "loopSnapshot", which
-// returns { peaks: number[] (0..1), position: 0..1, layers: int }. The processor
-// advertises it with initialisation data loopDisplay = true. Until it does, the window
-// shows the controls' state over an empty trace and says it is not connected.
+// returns { peaks: number[] (0..1), position: 0..1, windowStart: 0..1, layers: int }.
+// While listening it shows what the loop would catch now, with the playhead at the right;
+// while playing, the caught loop. windowStart dims what lies before Tape's Length window.
+// The processor advertises it with initialisation data loopDisplay = true. Until it does,
+// the window shows the controls' state over an empty trace and says it is not connected.
 
 const data = window.__JUCE__.initialisationData;
 const rotaryIds = new Set((data.rotaryParameters ?? []).map(p => p.id));
@@ -95,7 +97,8 @@ export function createLoopDisplay(canvas, fields) {
     const colW = span / columns;
     const peaks = frame.peaks ?? [];
     const loopOn = isOn("proto_loop_on");
-    const head = loopOn ? frame.position ?? 0 : 1;
+    const head = connected ? frame.position ?? 1 : loopOn ? 0 : 1;
+    const windowStart = frame.windowStart ?? 0;
     const recording = loopOn && isOn("proto_loop_overdub");
 
     for (let c = 0; c < columns; ++c) {
@@ -107,7 +110,8 @@ export function createLoopDisplay(canvas, fields) {
       const x = left + c * colW, centre = (c + .5) / columns;
       const behind = centre <= head;
       const height = Math.max(u, p * amp);
-      ctx.fillStyle = behind ? "rgba(255,207,122,.92)" : "rgba(255,207,122,.38)";
+      // Before Tape's Length window: in the buffer but not played.
+      ctx.fillStyle = centre < windowStart ? "rgba(255,207,122,.14)" : behind ? "rgba(255,207,122,.92)" : "rgba(255,207,122,.38)";
       ctx.fillRect(x + (colW > 4 * u ? u : 0), mid - height, Math.max(u, colW - (colW > 4 * u ? 2 * u : 0)), height * 2);
     }
 

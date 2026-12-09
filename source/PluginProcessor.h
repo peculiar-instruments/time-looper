@@ -47,6 +47,9 @@ public:
     // Any thread; lock-free.
     float takeInputPeak() noexcept { return inputPeak.exchange (0.0f, std::memory_order_relaxed); }
 
+    // What the loop window draws: the loop's peaks, playhead and layers. Any thread; lock-free.
+    const timelooper::Looper::Display& loopDisplay() const noexcept { return capsule.loopDisplay(); }
+
 private:
     // Current value of a capsule or engine parameter, read lock-free on any thread.
     float value (const void* parameter) const noexcept;

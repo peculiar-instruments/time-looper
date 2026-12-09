@@ -262,6 +262,11 @@ public:
 
     bool isLoopWaiting() const noexcept { return looper.isWaiting(); }
 
+    // The loop window in the UI: see Looper::scanDisplay. Audio thread.
+    void scanLoopDisplay (int budget) noexcept { looper.scanDisplay (budget); }
+    // Any thread.
+    const Looper::Display& loopDisplay() const noexcept { return looper.display(); }
+
     void tick (float inLeft, float inRight, float& outLeft, float& outRight) noexcept
     {
         // Time, Modify and Length glide per tick instead of stepping once per host block.

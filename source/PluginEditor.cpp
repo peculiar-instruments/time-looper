@@ -41,6 +41,22 @@ PluginEditor::PluginEditor (PluginProcessor& owner)
                                                 completion (static_cast<double> (owner.takeInputPeak()));
                                             })
                        .withInitialisationData ("inputMeter", true)
+                       // The loop window polls the loop's peaks, playhead and layers (display.js).
+                       .withNativeFunction ("loopSnapshot",
+                                            [&owner] (const juce::Array<juce::var>&, juce::WebBrowserComponent::NativeFunctionCompletion completion) {
+                                                const auto& shown = owner.loopDisplay();
+                                                juce::Array<juce::var> peaks;
+                                                peaks.ensureStorageAllocated (static_cast<int> (shown.peaks.size()));
+                                                for (const auto& peak : shown.peaks)
+                                                    peaks.add (static_cast<double> (peak.load (std::memory_order_relaxed)));
+                                                auto* frame = new juce::DynamicObject();
+                                                frame->setProperty ("peaks", peaks);
+                                                frame->setProperty ("position", static_cast<double> (shown.position.load (std::memory_order_relaxed)));
+                                                frame->setProperty ("windowStart", static_cast<double> (shown.windowStart.load (std::memory_order_relaxed)));
+                                                frame->setProperty ("layers", shown.layers.load (std::memory_order_relaxed));
+                                                completion (juce::var (frame));
+                                            })
+                       .withInitialisationData ("loopDisplay", true)
                        // The UI asks what a knob currently sets, in real units, for its readout.
                        .withNativeFunction ("describeParameter",
                                             [&owner] (const juce::Array<juce::var>& args, juce::WebBrowserComponent::NativeFunctionCompletion completion) {
