@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Print a short-lived (1 hour) GitHub App installation token for thegdyne/time-looper.
+# Print a short-lived (1 hour) GitHub App installation token for peculiar-instruments/time-looper.
 # Needs the App's private key at $CFG/app.pem and its id at $CFG/app.json
 # (written by the App creation step). Use: export GH_TOKEN=$(scripts/agent-token.sh)
 set -euo pipefail
-REPO="${REPO:-thegdyne/time-looper}"
+REPO="${REPO:-peculiar-instruments/time-looper}"
 CFG="${CFG:-$HOME/.config/time-looper-agent-app}"
 APP_ID=$(python3 -c "import json;print(json.load(open('$CFG/app.json'))['id'])")
 b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
