@@ -225,9 +225,9 @@ test("three-way switch selects a position, steps on lever click, and follows the
   }
 });
 
-test("overdub button: a click latches it, a press held past the hold time is momentary", async () => {
+test("overdub button is momentary: on while held, off when let go, every time", async () => {
   globalThis.document = { createElement: element };
-  const { createToggleControl, holdMilliseconds } = await importSource("../source/ui/toggle.js");
+  const { createToggleControl } = await importSource("../source/ui/toggle.js");
   let value = false;
   const state = {
     properties: { name: "Overdub" },
@@ -236,37 +236,22 @@ test("overdub button: a click latches it, a press held past the hold time is mom
     propertiesChangedEvent: { addListener() {} },
     valueChangedEvent: { addListener() {} },
   };
-  const realNow = Date.now;
-  let now = 1000;
-  Date.now = () => now;
-  try {
-    const [button] = createToggleControl("toggle_overdub", state, { holdIsMomentary: true }).children;
-    assert.equal(button.textContent, "Overdub");
+  const [button] = createToggleControl("toggle_overdub", state, { momentary: true }).children;
+  assert.equal(button.textContent, "Overdub");
 
-    // Short click: on, and it stays on (latched).
-    button.trigger("pointerdown", { button: 0 });
-    now += 100;
-    button.trigger("pointerup");
+  // Press and release twice: two separate overdubs, each on only while held.
+  for (let pass = 0; pass < 2; ++pass) {
+    button.trigger("pointerdown", { button: 0, pointerId: 1 });
     assert.equal(value, true);
     assert.equal(button.attributes.get("aria-pressed"), "true");
-
-    // Short click while on: off.
-    button.trigger("pointerdown", { button: 0 });
-    now += 100;
     button.trigger("pointerup");
     assert.equal(value, false);
-
-    // Held: on while held, off on release.
-    button.trigger("pointerdown", { button: 0 });
-    assert.equal(value, true);
-    now += holdMilliseconds + 50;
-    button.trigger("pointerup");
-    assert.equal(value, false);
-
-    // Keyboard toggles like a latch.
-    button.trigger("keydown", { key: " " });
-    assert.equal(value, true);
-  } finally {
-    Date.now = realNow;
+    assert.equal(button.attributes.get("aria-pressed"), "false");
   }
+
+  // Keyboard: held key overdubs, releasing it stops.
+  button.trigger("keydown", { key: " " });
+  assert.equal(value, true);
+  button.trigger("keyup", { key: " " });
+  assert.equal(value, false);
 });

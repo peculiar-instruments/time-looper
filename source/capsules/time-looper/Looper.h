@@ -1,6 +1,5 @@
 #pragma once
 
-#include "../../dsp/SafetyClip.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -40,6 +39,7 @@ public:
     static constexpr float holdFadeStep = 1.0f / 64.0f;
     static constexpr float dubFadeStep = 1.0f / 256.0f;   // overdub in/out, no click
     static constexpr double dubJumpTicks = 8.0;           // a bigger move is a jump, not playback
+    static constexpr float maximumLevel = 64.0f;          // +36 dBFS: only stops a runaway, never heard
 
     // One Modify knob, read by the loop mode (pedal pp. 32-35). Tape and Stretch split the
     // knob into zones, left to right; Env reads it as sensitivity. The zones are not equal:
@@ -398,7 +398,9 @@ private:
     // the playback speed; the input is spread over every loop tick it passed (2x, 4x) or
     // averaged into the one it reached (0.5x), so it plays back at the pitch it was played
     // whenever the loop runs at the speed it was recorded at, and stays where it was played
-    // when Clock moves (p. 31). Anything above the safety knee is bent, never wrapped.
+    // when Clock moves (p. 31). Layers are summed cleanly with the buffer's float headroom,
+    // never clipped here: the pedal's loops are "stable and infinite" (it is Classic mode
+    // whose loops degrade and distort). The output stage keeps the result under 0 dBFS.
     void overdub (float inLeft, float inRight) noexcept
     {
         const auto now = heard;
@@ -436,8 +438,8 @@ private:
             if (inSnapshot < 0)
                 inSnapshot += available;
             const auto i = wrap (start + inSnapshot);
-            left[i] = dsp::safetyClip (left[i] + valueLeft);
-            right[i] = dsp::safetyClip (right[i] + valueRight);
+            left[i] = std::clamp (left[i] + valueLeft, -maximumLevel, maximumLevel);
+            right[i] = std::clamp (right[i] + valueRight, -maximumLevel, maximumLevel);
         }
     }
 

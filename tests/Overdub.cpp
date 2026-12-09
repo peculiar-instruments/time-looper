@@ -200,3 +200,29 @@ TEST_CASE ("Overdub records only the clean input, never the wet channel", "[over
         worst = std::max (worst, std::abs (withReverb[i] - withDelay[i]));
     CHECK (worst < 1.0e-4f);
 }
+
+TEST_CASE ("Overdubs stack cleanly: eight layers all stay at the level they were played", "[overdub]")
+{
+    // The pedal's loops are "stable and infinite"; it is Classic mode whose loops degrade and
+    // distort. Each layer must keep its level and the original must not be squashed, however
+    // many are stacked (the output stage, not the loop, keeps the result under 0 dBFS).
+    const float notes[] { 0.05f, 0.08f, 0.11f, 0.14f, 0.17f, 0.2f, 0.23f, 0.26f };
+    Run run (tapeOneX);
+    run.play (3000);
+    for (const auto note : notes)
+    {
+        run.looper.setOverdub (true);
+        run.play (loopTicks, note, 0.4f);
+        run.looper.setOverdub (false);
+        run.play (512, note, 0.4f);
+        run.play (1000);
+    }
+    const auto after = run.play (loopTicks);
+    CHECK (amplitudeAt (after, noteA) > 0.45);   // the original loop, recorded at 0.5
+    for (const auto note : notes)
+    {
+        CAPTURE (note);
+        CHECK (amplitudeAt (after, note) > 0.34);
+        CHECK (amplitudeAt (after, note) < 0.46);
+    }
+}

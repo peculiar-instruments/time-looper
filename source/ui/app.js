@@ -48,7 +48,7 @@ for (const id of dependsOn) {
 }
 const momentary = ["proto_loop_overdub"];
 for (const id of data.toggleParameters ?? [])
-  place(id, createToggleControl(id, getToggleState(id), { holdIsMomentary: momentary.includes(id) }));
+  place(id, createToggleControl(id, getToggleState(id), { momentary: momentary.includes(id) }));
 
 // Overdub only records while the loop plays; on with the loop off, it shows as armed.
 {
