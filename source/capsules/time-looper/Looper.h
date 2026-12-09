@@ -33,14 +33,15 @@ class Looper
 public:
     static constexpr int bufferTicks = 64000;
     static constexpr int minimumTicks = 256;
-    static constexpr int maximumSliceTicks = 16000;
     static constexpr int edgeTicks = 32;      // short fade at the loop boundary (declick)
     static constexpr float fadeStep = 1.0f / 512.0f;
     static constexpr float modeFadeStep = 1.0f / 256.0f;
     static constexpr float holdFadeStep = 1.0f / 64.0f;
 
     // One Modify knob, read by the loop mode (pedal pp. 32-35). Tape and Stretch split the
-    // knob into equal zones, left to right; Env reads it as sensitivity.
+    // knob into zones, left to right; Env reads it as sensitivity. The zones are not equal:
+    // their edges are the pedal's published MIDI value ranges (MIDI manual p. 8, CC19), so a
+    // knob position (0..1 = CC 0..127) lands on the same setting as on the pedal.
 
     // Tape speeds, left to right: reverse fastest ... forward fastest.
     static constexpr std::array<float, 8> speeds { -4.0f, -2.0f, -1.0f, -0.5f, 0.5f, 1.0f, 2.0f, 4.0f };
@@ -49,25 +50,38 @@ public:
     // Value = grain start movement per tick (1 = no stretch, 0 = stalled, negative = reverse).
     static constexpr std::array<float, 9> stretchRates { -1.0f, -1.0f / 1.5f, -0.5f, -0.25f, 0.0f, 0.25f, 0.5f, 1.0f / 1.5f, 1.0f };
 
+    // Highest CC value (0..127) of each zone, left to right.
+    static constexpr std::array<int, 8> speedZoneTops { 4, 23, 42, 61, 84, 97, 119, 127 };
+    static constexpr std::array<int, 9> stretchZoneTops { 15, 30, 46, 60, 80, 96, 111, 126, 127 };
+
     // Names of the Tape and Stretch zones, for the UI readout.
     static constexpr std::array<const char*, 8> speedNames { "Rev 4x", "Rev 2x", "Rev 1x", "Rev 0.5x", "0.5x", "1x", "2x", "4x" };
     static constexpr std::array<const char*, 9> stretchNames { "Rev none", "Rev 1.5x", "Rev 2x", "Rev 4x", "Stalled", "4x", "2x", "1.5x", "None" };
 
-    // Loop length in ticks for a Length position 0..1 (Tape), and the slice it gives
-    // Stretch and Env.
+    // Loop length in ticks for a Length position 0..1 (Tape). In Stretch and Env, Length is
+    // the slice size over the same range, up to the whole loop: the pedal's slices run from
+    // "microscopic grains" to "short phrases", "closer to your full loop" at max (pp. 32-35,
+    // first-generation manual).
     static int lengthFor (float lengthAmount) noexcept
     {
         const auto shaped = lengthAmount * lengthAmount;
         return std::clamp (static_cast<int> (static_cast<float> (minimumTicks) + shaped * static_cast<float> (bufferTicks - minimumTicks)),
                            minimumTicks, bufferTicks);
     }
-    static int sliceFor (int lengthTicks) noexcept { return std::clamp (lengthTicks / 4, minimumTicks, maximumSliceTicks); }
+    static int sliceFor (int lengthTicks) noexcept { return std::clamp (lengthTicks, minimumTicks, bufferTicks); }
 
-    // Which zone of `count` equal zones a Modify position 0..1 is in.
-    static int zone (float modify, int count) noexcept
+    // Which zone a Modify position 0..1 is in, given each zone's highest CC value.
+    template <std::size_t N>
+    static std::size_t zone (float modify, const std::array<int, N>& zoneTops) noexcept
     {
-        return std::clamp (static_cast<int> (std::clamp (modify, 0.0f, 1.0f) * static_cast<float> (count)), 0, count - 1);
+        const auto cc = static_cast<int> (std::lround (std::clamp (modify, 0.0f, 1.0f) * 127.0f));
+        for (std::size_t i = 0; i < N; ++i)
+            if (cc <= zoneTops[i])
+                return i;
+        return N - 1;
     }
+    static std::size_t speedZone (float modify) noexcept { return zone (modify, speedZoneTops); }
+    static std::size_t stretchZone (float modify) noexcept { return zone (modify, stretchZoneTops); }
 
     Looper()
     {
@@ -95,8 +109,8 @@ public:
     void set (bool on, float lengthAmount, LoopMode mode, float modify) noexcept
     {
         engaged = on;
-        speed = speeds[static_cast<std::size_t> (zone (modify, static_cast<int> (speeds.size())))];
-        stretchRate = stretchRates[static_cast<std::size_t> (zone (modify, static_cast<int> (stretchRates.size())))];
+        speed = speeds[speedZone (modify)];
+        stretchRate = stretchRates[stretchZone (modify)];
         const auto sensitivity = modify;
         length = lengthFor (lengthAmount);
         sliceTicks = sliceFor (length);
@@ -181,7 +195,8 @@ private:
 
     int ticksNeeded() const noexcept
     {
-        return requestedMode == LoopMode::tape ? length : std::min (bufferTicks, 2 * sliceTicks);
+        // Tape needs a full Length; Stretch and Env need at least one slice.
+        return requestedMode == LoopMode::tape ? length : sliceTicks;
     }
 
     int window() const noexcept
@@ -191,7 +206,7 @@ private:
 
     int currentSlice() const noexcept
     {
-        return std::clamp (sliceTicks, 16, std::max (16, available / 2));
+        return std::clamp (sliceTicks, 16, std::max (16, available));
     }
 
     // Starts the shown mode from the current play position.

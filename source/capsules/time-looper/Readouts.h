@@ -19,6 +19,8 @@ namespace readout
 {
 static_assert (Looper::speedNames.size() == Looper::speeds.size());
 static_assert (Looper::stretchNames.size() == Looper::stretchRates.size());
+static_assert (Looper::speedZoneTops.size() == Looper::speeds.size());
+static_assert (Looper::stretchZoneTops.size() == Looper::stretchRates.size());
 
 inline std::string seconds (double ticks, double tickHz)
 {
@@ -79,8 +81,8 @@ inline std::string describe (std::string_view id, const Settings& s, double tick
     {
         switch (s.loopMode)
         {
-            case LoopMode::tape: return std::string ("Tape ") + Looper::speedNames[static_cast<std::size_t> (Looper::zone (s.loopModify, 8))];
-            case LoopMode::stretch: return std::string ("Stretch ") + Looper::stretchNames[static_cast<std::size_t> (Looper::zone (s.loopModify, 9))];
+            case LoopMode::tape: return std::string ("Tape ") + Looper::speedNames[Looper::speedZone (s.loopModify)];
+            case LoopMode::stretch: return std::string ("Stretch ") + Looper::stretchNames[Looper::stretchZone (s.loopModify)];
             case LoopMode::env: return percent ("Sens ", s.loopModify);
         }
     }

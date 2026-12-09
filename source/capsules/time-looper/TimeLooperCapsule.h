@@ -63,7 +63,7 @@ public:
         settings.loopOn = get (param::loopOn) > 0.5f;
         settings.loopLength = get (param::loopLength) / 100.0f;
         const auto loop = index (param::loopMode);
-        settings.loopMode = loop == 1 ? LoopMode::stretch : loop == 2 ? LoopMode::env : LoopMode::tape;
+        settings.loopMode = loop == 0 ? LoopMode::env : loop == 2 ? LoopMode::stretch : LoopMode::tape;
         settings.loopModify = get (param::loopModify) / 100.0f;
         return settings;
     }

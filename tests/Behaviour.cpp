@@ -6,7 +6,7 @@
 // Set TL_RENDER_DIR to also write short listening WAVs of a standard phrase per mode
 // (the "[render]" test below); CI uploads them as an artifact.
 
-#include "capsules/time-looper/Parameters.h"
+#include "capsules/time-looper/TimeLooperCapsule.h"
 #include "params/Params.h"
 #include <PluginProcessor.h>
 #include <juce_audio_formats/juce_audio_formats.h>
@@ -184,7 +184,7 @@ TEST_CASE ("Every exposed parameter audibly changes the output at min, mid and m
         const char* id;
         std::vector<float> values;
         bool loopSection = false;   // compare only the loop-playing part (where it matters)
-        float loopMode = 0.0f;      // the loop mode to test in (loop Modify means something in each)
+        float loopMode = 1.0f;      // the loop mode to test in: 0 Env, 1 Tape (default), 2 Stretch
     };
     const auto is = [] (const char* id, const auto& p) { return std::string_view (id) == p.id; };
     const auto loopControl = [&] (const char* id) {
@@ -203,8 +203,8 @@ TEST_CASE ("Every exposed parameter audibly changes the output at min, mid and m
         entries.push_back ({ p->id, values, loopControl (p->id) });
     }
     // The loop Modify knob must also change the sound in Stretch and in Env.
-    entries.push_back ({ param::loopModify.id, { 0.0f, 50.0f, 100.0f }, true, 1.0f });
-    entries.push_back ({ param::loopModify.id, { 0.0f, 50.0f, 100.0f }, true, 2.0f });
+    entries.push_back ({ param::loopModify.id, { 0.0f, 50.0f, 100.0f }, true, 2.0f });   // Stretch
+    entries.push_back ({ param::loopModify.id, { 0.0f, 50.0f, 100.0f }, true, 0.0f });   // Env
     for (const auto* p : param::bools)
         entries.push_back ({ p->id, { 0.0f, 1.0f }, std::string_view (p->id) == param::loopOn.id });
 
@@ -280,20 +280,31 @@ TEST_CASE ("Every wet mode at 100% is within 4 dB of the dry (about 1 dB at norm
 
 TEST_CASE ("Every loop mode at 100% is within 4 dB of the dry (about 1 dB at normal settings), peaks under 0 dBFS", "[behaviour][level]")
 {
-    // Every Tape and Stretch zone of the loop Modify knob (zone centres), and Env sensitivities.
+    // Every Tape and Stretch zone of the loop Modify knob (the middle of each zone's MIDI
+    // value range, on a whole-% knob step), and Env sensitivities.
+    using timelooper::Looper;
     struct Setting
     {
         float loopMode;
         float value;
     };
-    const auto centre = [] (int zone, int count) { return 100.0f * (static_cast<float> (zone) + 0.5f) / static_cast<float> (count); };
+    const auto centre = [] (const auto& tops, std::size_t zone) {
+        const auto low = zone == 0 ? 0 : tops[zone - 1] + 1;
+        return std::round (100.0f * static_cast<float> (low + tops[zone]) / 2.0f / 127.0f);
+    };
     std::vector<Setting> settings;
-    for (int speed = 0; speed < 8; ++speed)
-        settings.push_back ({ 0.0f, centre (speed, 8) });
-    for (int stretch = 0; stretch < 9; ++stretch)
-        settings.push_back ({ 1.0f, centre (stretch, 9) });
+    for (std::size_t speed = 0; speed < Looper::speeds.size(); ++speed)
+    {
+        settings.push_back ({ 1.0f, centre (Looper::speedZoneTops, speed) });
+        REQUIRE (Looper::speedZone (settings.back().value / 100.0f) == speed);
+    }
+    for (std::size_t stretch = 0; stretch < Looper::stretchRates.size(); ++stretch)
+    {
+        settings.push_back ({ 2.0f, centre (Looper::stretchZoneTops, stretch) });
+        REQUIRE (Looper::stretchZone (settings.back().value / 100.0f) == stretch);
+    }
     for (const auto sensitivity : { 0.0f, 50.0f, 100.0f })
-        settings.push_back ({ 2.0f, sensitivity });
+        settings.push_back ({ 0.0f, sensitivity });
 
     for (const auto& setting : settings)
     {
@@ -553,10 +564,10 @@ TEST_CASE ("Render listening WAVs of the standard phrase per mode", "[behaviour]
         { "13-slip-short-octave-up", [] (PluginProcessor& p) { set (p, param::mix.id, 100.0f); set (p, param::wetMode.id, 2.0f); set (p, param::wetTime.id, 15.0f); set (p, param::wetModify.id, 100.0f); }, false },
         { "14-slip-long-half-speed", [] (PluginProcessor& p) { set (p, param::mix.id, 100.0f); set (p, param::wetMode.id, 2.0f); set (p, param::wetTime.id, 80.0f); set (p, param::wetModify.id, 50.0f); }, false },
         { "15-slip-reverse", [] (PluginProcessor& p) { set (p, param::mix.id, 100.0f); set (p, param::wetMode.id, 2.0f); set (p, param::wetTime.id, 60.0f); set (p, param::wetModify.id, 25.0f); }, false },
-        { "16-loop-stretch-2x", [] (PluginProcessor& p) { set (p, param::mix.id, 100.0f); set (p, param::loopMode.id, 1.0f); set (p, param::loopModify.id, 72.0f); }, true },
-        { "17-loop-stretch-stalled", [] (PluginProcessor& p) { set (p, param::mix.id, 100.0f); set (p, param::loopMode.id, 1.0f); set (p, param::loopModify.id, 50.0f); }, true },
-        { "18-loop-stretch-reverse", [] (PluginProcessor& p) { set (p, param::mix.id, 100.0f); set (p, param::loopMode.id, 1.0f); set (p, param::loopModify.id, 28.0f); }, true },
-        { "19-loop-env", [] (PluginProcessor& p) { set (p, param::mix.id, 100.0f); set (p, param::loopMode.id, 2.0f); }, true, true },
+        { "16-loop-stretch-2x", [] (PluginProcessor& p) { set (p, param::mix.id, 100.0f); set (p, param::loopMode.id, 2.0f); set (p, param::loopModify.id, 82.0f); }, true },
+        { "17-loop-stretch-stalled", [] (PluginProcessor& p) { set (p, param::mix.id, 100.0f); set (p, param::loopMode.id, 2.0f); set (p, param::loopModify.id, 50.0f); }, true },
+        { "18-loop-stretch-reverse", [] (PluginProcessor& p) { set (p, param::mix.id, 100.0f); set (p, param::loopMode.id, 2.0f); set (p, param::loopModify.id, 28.0f); }, true },
+        { "19-loop-env", [] (PluginProcessor& p) { set (p, param::mix.id, 100.0f); set (p, param::loopMode.id, 0.0f); }, true, true },
     };
 
     for (const auto& r : renders)
@@ -631,6 +642,7 @@ TEST_CASE ("A fresh default instance has the documented defaults", "[behaviour][
     CHECK (value (param::loopOn.id) == Catch::Approx (0.0f));
     CHECK (value (param::wetFreeze.id) == Catch::Approx (0.0f));
     CHECK (value (param::clock.id) == Catch::Approx (10.0f));     // 64 kHz
+    CHECK (value (param::loopMode.id) == Catch::Approx (1.0f));   // Tape (switch order Env, Tape, Stretch)
     CHECK (value (params::outputGain.id) == Catch::Approx (0.0f));
 }
 

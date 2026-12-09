@@ -47,8 +47,8 @@ TEST_CASE ("Readouts give real units that follow Clock and mode", "[readout]")
     s.loopMode = LoopMode::tape;
     CHECK (describe (param::loopLength.id, s, topClock) == "1.02 s");
     CHECK (describe (param::loopLength.id, s, bottomClock) == "32.8 s");
-    s.loopMode = LoopMode::stretch;
-    CHECK (describe (param::loopLength.id, s, topClock) == "Slice 256 ms");
+    s.loopMode = LoopMode::stretch;   // slices go up to the whole loop
+    CHECK (describe (param::loopLength.id, s, topClock) == "Slice 1.02 s");
 
     s.loopMode = LoopMode::tape;
     s.loopModify = 0.69f;
@@ -61,6 +61,24 @@ TEST_CASE ("Readouts give real units that follow Clock and mode", "[readout]")
     CHECK (describe (param::loopModify.id, s, topClock) == "Sens 42%");
 
     CHECK (describe (param::mix.id, s, topClock).empty());   // the UI keeps its own readout
+}
+
+TEST_CASE ("Tape and Stretch zones follow the pedal's published MIDI value ranges", "[readout][loop]")
+{
+    using timelooper::Looper;
+    const auto at = [] (int cc) { return static_cast<float> (cc) / 127.0f; };
+    // Tape (MIDI manual p. 8), zones left to right: Rev 4x, Rev 2x, Rev 1x, Rev 0.5x, 0.5x, 1x, 2x, 4x.
+    // 0.5x Forward is 62-84, 1x Forward 85-97, 4x Forward 120-127, 4x Reverse 0-4.
+    CHECK (Looper::speedZone (at (84)) == 4u);
+    CHECK (Looper::speedZone (at (85)) == 5u);
+    CHECK (Looper::speedZone (at (97)) == 5u);
+    CHECK (Looper::speedZone (at (120)) == 7u);
+    CHECK (Looper::speedZone (at (4)) == 0u);
+    // Stretch zones: Rev none .. Stalled (4) .. 1.5x (7), None (8). Stalled 61-80; None only at 127.
+    CHECK (Looper::stretchZone (at (61)) == 4u);
+    CHECK (Looper::stretchZone (at (80)) == 4u);
+    CHECK (Looper::stretchZone (at (126)) == 7u);
+    CHECK (Looper::stretchZone (at (127)) == 8u);
 }
 
 TEST_CASE ("The processor describes knobs from its current parameter values", "[readout]")
