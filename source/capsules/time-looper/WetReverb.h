@@ -34,22 +34,15 @@ public:
 
     // The diffuser inside each line is this share of the line's length, so the blur scales
     // with the room: a few ms in a small one, tens of ms in a big one.
-    // Two diffusers in each line, at these shares of its length; and the allpass gains at
-    // full Smear for the input and in-line diffusers.
     static constexpr float inLineShare = 0.17f;
-    static constexpr float inLineShareB = 0.071f;
-    static constexpr float inputGainTop = 0.7f;
-    static constexpr float lineGainTop = 0.62f;
     static constexpr int inLineMaximum = static_cast<int> (inLineShare * static_cast<float> (maximumSize)) + 2;
-    static constexpr int inLineMaximumB = static_cast<int> (inLineShareB * static_cast<float> (maximumSize)) + 2;
 
 
     WetReverb()
         : lines { TickLine (maximumSize + 2), TickLine (maximumSize + 2), TickLine (maximumSize + 2), TickLine (maximumSize + 2) },
-          inputLeft { Allpass (89), Allpass (211), Allpass (347), Allpass (557), Allpass (743), Allpass (1021), Allpass (1361), Allpass (1801) },
-          inputRight { Allpass (97), Allpass (233), Allpass (373), Allpass (587), Allpass (787), Allpass (1069), Allpass (1423), Allpass (1871) },
-          inLine { Allpass (inLineMaximum), Allpass (inLineMaximum), Allpass (inLineMaximum), Allpass (inLineMaximum) },
-          inLineB { Allpass (inLineMaximumB), Allpass (inLineMaximumB), Allpass (inLineMaximumB), Allpass (inLineMaximumB) }
+          inputLeft { Allpass (89), Allpass (211), Allpass (347), Allpass (557) },
+          inputRight { Allpass (97), Allpass (233), Allpass (373), Allpass (587) },
+          inLine { Allpass (inLineMaximum), Allpass (inLineMaximum), Allpass (inLineMaximum), Allpass (inLineMaximum) }
     {
     }
 
@@ -63,8 +56,6 @@ public:
             stage.clear();
         for (auto& stage : inLine)
             stage.clear();
-        for (auto& stage : inLineB)
-            stage.clear();
         damped.fill (0.0f);
         size = targetSize;
     }
@@ -76,11 +67,8 @@ public:
         damped.fill (0.0f);
         return clearing.step (lines[0], lines[1], lines[2], lines[3],
                               inputLeft[0], inputLeft[1], inputLeft[2], inputLeft[3],
-                              inputLeft[4], inputLeft[5], inputLeft[6], inputLeft[7],
                               inputRight[0], inputRight[1], inputRight[2], inputRight[3],
-                              inputRight[4], inputRight[5], inputRight[6], inputRight[7],
-                              inLine[0], inLine[1], inLine[2], inLine[3],
-                              inLineB[0], inLineB[1], inLineB[2], inLineB[3]);
+                              inLine[0], inLine[1], inLine[2], inLine[3]);
     }
 
     // Size (longest line, in ticks) and per-pass decay for a Time position 0..1.
@@ -100,8 +88,8 @@ public:
         decay = decayFor (time);
         const auto amount = std::clamp (modify, 0.0f, 1.0f);
         const auto shaped = amount * std::sqrt (amount);   // amount^1.5
-        inputDiffusion = inputGainTop * shaped;
-        lineDiffusion = lineGainTop * shaped;
+        inputDiffusion = 0.7f * shaped;
+        lineDiffusion = 0.62f * shaped;
         // Mixing between the lines: a rotation of each pair by up to 45 degrees, which at the
         // top is the full Hadamard mix. Rotations keep the energy for any amount.
         // Shaped (amount^2.5), so the echoes thicken evenly across the knob rather than all
@@ -140,7 +128,6 @@ public:
             damped[i] += damping * (lines[i].read (length) - damped[i]);
             end[i] = damped[i];
             inLine[i].setDelay (static_cast<int> (inLineShare * static_cast<float> (length)));
-            inLineB[i].setDelay (static_cast<int> (inLineShareB * static_cast<float> (length)));
         }
         const auto c = mixCos, s = mixSin;
         const std::array<float, lineCount> first {
@@ -157,7 +144,7 @@ public:
         for (std::size_t i = 0; i < lineCount; ++i)
         {
             const auto gain = frozen ? 1.0f : std::pow (decay, lineShare[i]);
-            const auto smeared = inLineB[i].process (inLine[i].process (mixed[i], lineDiffusion), lineDiffusion);
+            const auto smeared = inLine[i].process (mixed[i], lineDiffusion);
             lines[i].write (softClip (input * feed[i] + gain * smeared));
         }
 
@@ -169,11 +156,10 @@ public:
 
 private:
     std::array<TickLine, lineCount> lines;
-    // Eight input diffusers per side, 1.4 to 30 ms at the top Clock step. In series they
-    // spread each note's attack into a soft swell at full Smear, so even the first echoes
-    // are blurred, not sharp copies of the note.
-    std::array<Allpass, 8> inputLeft, inputRight;
-    std::array<Allpass, lineCount> inLine, inLineB;
+    // Short input diffusers (1.4 to 9 ms at the top Clock step): long allpasses ring as
+    // echoes of their own, so the input blur stays short and the in-line ones scale.
+    std::array<Allpass, 4> inputLeft, inputRight;
+    std::array<Allpass, lineCount> inLine;
     ChunkedClear clearing;
     std::array<float, lineCount> damped {};
     float size = minimumSize;
