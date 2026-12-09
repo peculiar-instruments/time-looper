@@ -35,7 +35,7 @@ inline constexpr FloatParameter levelBalance { "proto_level_balance", "Balance",
 inline constexpr FloatParameter directLoop { "proto_direct_loop", "Direct", 0.0f, 100.0f, 0.0f, 1.0f, "%", 1 };
 
 inline constexpr SteppedParameter clock { "proto_clock", "Clock",
-    { "2 kHz", "3 kHz", "4 kHz", "6 kHz", "8 kHz", "12 kHz", "16 kHz", "24 kHz", "32 kHz", "48 kHz", "64 kHz" }, 11, 10, 1 };
+    { "2 kHz", "3 kHz", "4 kHz", "6 kHz", "8 kHz", "12 kHz", "16 kHz", "24 kHz", "32 kHz", "48 kHz", "64 kHz" }, 11, 10, 1, true };
 inline constexpr SteppedParameter wetMode { "proto_wet_mode", "Wet Mode", { "Reverb", "Delay", "Slip" }, 3, 0, 1 };
 inline constexpr SteppedParameter routing { "proto_routing", "Routing", { "Input", "Both", "Loop" }, 3, 0, 1 };
 // Same order as the pedal's loop toggle (MIDI manual CC23: Env, Tape, Stretch). Default Tape.
@@ -57,6 +57,8 @@ inline constexpr BoolParameter trails { "proto_trails", "Trails", false, 1 };
 inline constexpr BoolParameter dryKill { "proto_dry_kill", "Dry Kill", false, 1 };
 // Half Loop: the always-listening loop holds half as much (like the first-generation pedal).
 inline constexpr BoolParameter loopHalf { "proto_loop_half", "Half Loop", false, 1 };
+// Smooth (p. 21, dip switch CC78): Clock sweeps continuously instead of in its 11 steps.
+inline constexpr BoolParameter smooth { "proto_smooth", "Smooth", false, 1 };
 
 #if TIMELOOPER_TUNING
 // PROTOTYPE-ONLY tuning knob (Tuning panel): how much the loop loses per overdubbed pass at
@@ -68,5 +70,5 @@ inline constexpr std::array floats { &mix, &wetTime, &wetModify, &loopLength, &l
 inline constexpr std::array floats { &mix, &wetTime, &wetModify, &loopLength, &loopModify, &loopFade, &tone, &levelBalance, &directLoop };
 #endif
 inline constexpr std::array stepped { &clock, &wetMode, &routing, &loopMode };
-inline constexpr std::array bools { &wetOn, &wetFreeze, &loopOn, &loopOverdub, &loopNoDub, &trails, &dryKill, &loopHalf };
+inline constexpr std::array bools { &wetOn, &wetFreeze, &loopOn, &loopOverdub, &loopNoDub, &trails, &dryKill, &loopHalf, &smooth };
 }

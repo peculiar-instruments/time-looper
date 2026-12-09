@@ -12,7 +12,7 @@ const panels = {
   proto_clock: "clock", proto_mix: "clock", output_gain: "clock",
   // The pedal's hidden options and dip switches.
   input_trim: "options", proto_tone: "options", proto_level_balance: "options", proto_direct_loop: "options",
-  proto_trails: "options", proto_dry_kill: "options", proto_loop_half: "options",
+  proto_trails: "options", proto_dry_kill: "options", proto_loop_half: "options", proto_smooth: "options",
   proto_tune_fade_floor: "tuning",
 };
 
@@ -41,14 +41,15 @@ const placeButton = (id, element) => {
 // describes them in real units ("375 ms", "Fwd +7 st", "Tape 1x"). They refresh when a
 // control they depend on moves.
 const describe = getNativeFunction("describeParameter");
-const described = ["proto_wet_time", "proto_wet_modify", "proto_loop_length", "proto_loop_modify", "proto_loop_fade", "proto_tune_fade_floor",
+const described = ["proto_clock", "proto_wet_time", "proto_wet_modify", "proto_loop_length", "proto_loop_modify", "proto_loop_fade", "proto_tune_fade_floor",
   "proto_tone", "proto_level_balance", "proto_direct_loop"];
 const dependsOn = ["proto_clock", "proto_wet_mode", "proto_loop_mode", "proto_tune_fade_floor"].filter(id =>
   (window.__JUCE__.initialisationData.rotaryParameters ?? []).some(p => p.id === id));
 const describedControls = [];
 
 const data = window.__JUCE__.initialisationData;
-for (const { id, defaultNormalised, valueLabels } of data.rotaryParameters ?? []) {
+const toggleIds = data.toggleParameters ?? [];
+for (const { id, defaultNormalised, valueLabels, smoothWith } of data.rotaryParameters ?? []) {
   const labels = valueLabels ?? [];
   // Three-position stepped controls are the pedal's front-panel toggles: draw them as switches.
   if (labels.length === 3) {
@@ -56,7 +57,10 @@ for (const { id, defaultNormalised, valueLabels } of data.rotaryParameters ?? []
     continue;
   }
   const format = described.includes(id) ? () => describe(id) : undefined;
-  const control = createRotaryControl(id, getSliderState(id), defaultNormalised, labels, format);
+  // Clock steps unless Smooth is on.
+  const smooth = smoothWith && toggleIds.includes(smoothWith) ? getToggleState(smoothWith) : null;
+  const snaps = smooth ? () => !smooth.getValue() : undefined;
+  const control = createRotaryControl(id, getSliderState(id), defaultNormalised, labels, format, snaps);
   if (format) describedControls.push(control);
   place(id, control);
 }
@@ -76,12 +80,12 @@ const momentary = ["proto_loop_overdub"];
 for (const id of data.toggleParameters ?? [])
   placeButton(id, createToggleControl(id, getToggleState(id), { momentary: momentary.includes(id) }));
 
-// Half Loop halves the Length readout.
-if ((data.toggleParameters ?? []).includes("proto_loop_half")) {
-  const half = getToggleState("proto_loop_half");
-  half.valueChangedEvent.addListener(refreshDescribed);
-  const setHalf = half.setValue.bind(half);
-  half.setValue = value => { setHalf(value); refreshDescribed(); };
+// Half Loop halves the Length readout; Smooth changes how Clock reads and moves.
+for (const id of ["proto_loop_half", "proto_smooth"].filter(id => toggleIds.includes(id))) {
+  const state = getToggleState(id);
+  state.valueChangedEvent.addListener(refreshDescribed);
+  const setValue = state.setValue.bind(state);
+  state.setValue = value => { setValue(value); refreshDescribed(); };
 }
 
 // Overdub only records while the loop plays; on with the loop off, it shows as armed.

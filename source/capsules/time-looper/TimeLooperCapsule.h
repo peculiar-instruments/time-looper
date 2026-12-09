@@ -21,6 +21,20 @@ inline double clockStepHz (int step) noexcept
     return clockStepsKHz[index] * 1000.0 * clockScale;
 }
 
+// The nominal rate (as the steps are named) at a Clock position 0..10 that may fall between
+// steps, for Smooth. Between two steps the rate moves geometrically, so a sweep is an even
+// glide in pitch, and every whole position is exactly its step.
+inline double clockNominalKHz (double position) noexcept
+{
+    const auto last = static_cast<int> (clockStepsKHz.size()) - 1;
+    const auto p = std::clamp (position, 0.0, static_cast<double> (last));
+    const auto below = std::min (static_cast<int> (p), last - 1);
+    const auto fraction = p - static_cast<double> (below);
+    const auto low = clockStepsKHz[static_cast<std::size_t> (below)];
+    const auto high = clockStepsKHz[static_cast<std::size_t> (below + 1)];
+    return low * std::pow (high / low, fraction);
+}
+
 enum class WetMode { reverb = 0, delay = 1, slip = 2 };
 enum class Routing { input = 0, loop = 1, both = 2 };
 
@@ -45,6 +59,7 @@ struct Settings
     float tone = 1.0f;
     float balance = 0.5f;
     float direct = 0.0f;
+    bool smooth = false;
 };
 
 // Tone (pedal hidden option, p. 15): a simple hi-cut on the wet, two one-pole lowpasses in
@@ -128,13 +143,18 @@ public:
         settings.tone = get (param::tone) / 100.0f;
         settings.balance = get (param::levelBalance) / 100.0f;
         settings.direct = get (param::directLoop) / 100.0f;
+        settings.smooth = get (param::smooth) > 0.5f;
         return settings;
     }
 
+    // Clock: the nearest of the 11 steps, or anywhere between them with Smooth on.
     template <typename Get>
     static double tickRate (Get&& get) noexcept
     {
-        return clockStepHz (static_cast<int> (std::lround (get (param::clock))));
+        const auto position = static_cast<double> (get (param::clock));
+        if (get (param::smooth) > 0.5f)
+            return clockNominalKHz (position) * 1000.0 * clockScale;
+        return clockStepHz (static_cast<int> (std::lround (position)));
     }
 
     template <typename Get>

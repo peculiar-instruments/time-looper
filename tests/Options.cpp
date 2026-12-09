@@ -7,6 +7,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
+#include <string_view>
 
 namespace
 {
@@ -270,4 +271,39 @@ TEST_CASE ("Input Trim at its top never takes the output over 0 dBFS", "[options
     for (const auto s : out)
         peak = std::max (peak, std::abs (s));
     CHECK (peak <= 1.0f);   // the safety clip can reach full scale in float, never pass it
+}
+
+TEST_CASE ("Smooth lets Clock sit between its steps, gliding evenly in pitch", "[options][clock][smooth]")
+{
+    const auto rate = [] (float position, bool smooth) {
+        return timelooper::Capsule::tickRate ([&] (const auto& p) {
+            const auto id = std::string_view (p.id);
+            if (id == param::clock.id)
+                return position;
+            if (id == param::smooth.id)
+                return smooth ? 1.0f : 0.0f;
+            return 0.0f;
+        });
+    };
+    // Off: the nearest step. On: every whole position is still exactly its step.
+    CHECK (rate (8.4f, false) == Catch::Approx (timelooper::clockStepHz (8)).epsilon (1.0e-12));
+    for (int step = 0; step <= 10; ++step)
+        CHECK (rate (static_cast<float> (step), true) == Catch::Approx (timelooper::clockStepHz (step)));
+    // Halfway between 32 and 48 kHz is their geometric mean, and the sweep never steps back.
+    CHECK (rate (8.5f, true) == Catch::Approx (std::sqrt (32.0 * 48.0) * 1000.0 * timelooper::clockScale));
+    auto last = 0.0;
+    for (int i = 0; i <= 1000; ++i)
+    {
+        const auto now = rate (static_cast<float> (i) / 100.0f, true);
+        CHECK (now >= last);
+        last = now;
+    }
+}
+
+TEST_CASE ("With Smooth off the host still sees whole Clock steps by name", "[options][clock][smooth]")
+{
+    PluginProcessor processor;
+    auto& clock = find (processor, param::clock.id);
+    CHECK (clock.getText (clock.convertTo0to1 (10.0f), 32) == "64 kHz");
+    CHECK (clock.getText (clock.convertTo0to1 (8.5f), 32) == "39.2 kHz");
 }

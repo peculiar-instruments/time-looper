@@ -1,6 +1,7 @@
 #include "PluginEditor.h"
 #include "PluginProcessor.h"
 #include "TimeLooperUI.h"
+#include "capsules/time-looper/Parameters.h"
 
 namespace
 {
@@ -58,16 +59,21 @@ PluginEditor::PluginEditor (PluginProcessor& owner)
             metadata->setProperty ("id", sliderParameter->getParameterID());
             metadata->setProperty ("defaultNormalised", static_cast<double> (parameter->getDefaultValue()));
 
-            // Stepped knobs (e.g. Clock) show the name of each step.
+            // Stepped knobs (e.g. Clock) show the name of each step. Clock also takes values
+            // between its steps, which the knob allows only while Smooth is on.
             const auto& range = sliderParameter->getNormalisableRange();
-            if (range.interval > 0.0f)
+            const auto smoothable = sliderParameter->getParameterID() == timelooper::param::clock.id;
+            const auto interval = smoothable ? 1.0f : range.interval;
+            if (interval > 0.0f)
             {
                 juce::Array<juce::var> labels;
-                const auto steps = juce::roundToInt ((range.end - range.start) / range.interval);
+                const auto steps = juce::roundToInt ((range.end - range.start) / interval);
                 for (int i = 0; i <= steps; ++i)
-                    labels.add (static_cast<juce::AudioProcessorParameter*> (sliderParameter)->getText (range.convertTo0to1 (range.start + static_cast<float> (i) * range.interval), 32));
+                    labels.add (static_cast<juce::AudioProcessorParameter*> (sliderParameter)->getText (range.convertTo0to1 (range.start + static_cast<float> (i) * interval), 32));
                 metadata->setProperty ("valueLabels", labels);
             }
+            if (smoothable)
+                metadata->setProperty ("smoothWith", timelooper::param::smooth.id);
 
             options = options.withOptionsFrom (*relay)
                           .withInitialisationData ("rotaryParameters", juce::var (metadata.release()));

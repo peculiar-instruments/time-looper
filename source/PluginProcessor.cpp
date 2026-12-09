@@ -109,11 +109,14 @@ juce::AudioProcessorValueTreeState::ParameterLayout makeParameterLayout()
         const auto* stepped = p;
         layout.add (std::make_unique<juce::AudioParameterFloat> (
             juce::ParameterID { p->id, p->versionHint }, p->name,
-            juce::NormalisableRange<float> { 0.0f, static_cast<float> (p->count - 1), 1.0f },
+            juce::NormalisableRange<float> { 0.0f, static_cast<float> (p->count - 1), p->continuous ? 0.0f : 1.0f },
             static_cast<float> (p->defaultIndex),
             juce::AudioParameterFloatAttributes {}
                 .withStringFromValueFunction ([stepped] (float value, int) {
                     const auto index = juce::jlimit (0, stepped->count - 1, juce::roundToInt (value));
+                    // Clock between steps (Smooth): the rate itself.
+                    if (stepped == &capsuleParams::clock && std::abs (value - static_cast<float> (index)) > 0.01f)
+                        return juce::String (timelooper::clockNominalKHz (static_cast<double> (value)), 1) + " kHz";
                     return juce::String (stepped->labels[static_cast<std::size_t> (index)]);
                 })
                 .withValueFromStringFunction ([stepped] (const juce::String& text) {

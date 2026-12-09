@@ -232,6 +232,9 @@ TEST_CASE ("Every exposed parameter audibly changes the output at min, mid and m
         // At 100% Mix there is no dry to kill.
         if (is (e.id, param::dryKill))
             e.extra = [] (PluginProcessor& p) { set (p, param::mix.id, 50.0f); };
+        // Smooth only matters with Clock between two steps.
+        if (is (e.id, param::smooth))
+            e.extra = [] (PluginProcessor& p) { set (p, param::clock.id, 7.5f); };
         // Trails only acts when the wet is switched off with a tail ringing.
         if (is (e.id, param::trails))
             e.testedElsewhere = true;

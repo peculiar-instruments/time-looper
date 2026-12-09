@@ -53,6 +53,16 @@ inline std::string decibels (const char* prefix, float gain)
 
 inline std::string describe (std::string_view id, const Settings& s, double tickHz)
 {
+    // With Smooth on, Clock can sit between its named steps: show the rate itself.
+    if (id == param::clock.id)
+    {
+        if (!s.smooth)
+            return {};
+        const auto kHz = tickHz / (1000.0 * clockScale);
+        char text[32];
+        std::snprintf (text, sizeof (text), kHz >= 10.0 ? "%.1f kHz" : "%.2f kHz", kHz);
+        return text;
+    }
     if (id == param::tone.id)
     {
         // Corner of each one-pole stage, at the current Clock.

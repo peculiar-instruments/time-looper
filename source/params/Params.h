@@ -25,6 +25,9 @@ struct SteppedParameter
     int count;
     int defaultIndex;
     int versionHint;
+    // Also takes values between the steps (Clock with Smooth on); the capsule decides
+    // whether to round. Hosts and the UI still see the named steps.
+    bool continuous = false;
 };
 
 struct BoolParameter

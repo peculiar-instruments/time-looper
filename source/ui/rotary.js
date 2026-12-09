@@ -17,9 +17,12 @@ export const fineFactor = 10;
 // (the plugin describes the knob in real units). An empty result falls back to the
 // plain readout. Call control.refresh() when a control it depends on moves.
 //
+// `snaps`, if given, says whether a stepped knob is stepping right now: Clock stops
+// snapping to its steps while Smooth is on. It defaults to always.
+//
 // The knob is a plain element with role="slider". There is no native <input type="range">
 // underneath, so the browser's own slider handling can't fight the drag.
-export function createRotaryControl(id, state, defaultNormalised, valueLabels = [], format = undefined) {
+export function createRotaryControl(id, state, defaultNormalised, valueLabels = [], format = undefined, snaps = () => true) {
   const control = document.createElement("div");
   const name = document.createElement("label");
   const dial = document.createElement("div");
@@ -52,6 +55,9 @@ export function createRotaryControl(id, state, defaultNormalised, valueLabels = 
   dial.style.setProperty("--tick", `${270 / (stepCount && stepCount <= 12 ? stepCount : 10)}deg`);
 
   let formatTicket = 0;
+  // Steps when the knob is stepped and stepping now; 0 = continuous.
+  const steps = () => (stepCount && snaps() ? stepCount : 0);
+  const snap = normalised => (steps() ? Math.round(normalised * stepCount) / stepCount : normalised);
 
   function displayText(normalised) {
     if (stepCount) return valueLabels[Math.round(normalised * stepCount)];
@@ -64,7 +70,7 @@ export function createRotaryControl(id, state, defaultNormalised, valueLabels = 
     const raw = state.getNormalisedValue();
     if (!parameterName || !Number.isFinite(raw) || end <= start) return;
     // Stepped knobs point at the step their label names, never between steps.
-    const normalised = stepCount ? Math.round(raw * stepCount) / stepCount : raw;
+    const normalised = snap(raw);
 
     ready = true;
     name.textContent = parameterName;
@@ -127,7 +133,9 @@ export function createRotaryControl(id, state, defaultNormalised, valueLabels = 
       state.sliderDragStarted();
       drag.active = true;
     }
-    state.setNormalisedValue(drag.normalised);
+    // A stepping knob only ever sends whole steps, so the host never holds an in-between
+    // value that Smooth would later reveal.
+    state.setNormalisedValue(snap(drag.normalised));
     render();
   });
 
@@ -146,15 +154,15 @@ export function createRotaryControl(id, state, defaultNormalised, valueLabels = 
 
   dial.addEventListener("keydown", event => {
     if (!ready) return;
-    const step = stepCount ? 1 / stepCount : event.shiftKey ? 0.001 : 0.01;
+    const step = steps() ? 1 / stepCount : event.shiftKey ? 0.001 : 0.01;
     const current = state.getNormalisedValue();
     const keys = {
       ArrowUp: current + step,
       ArrowRight: current + step,
       ArrowDown: current - step,
       ArrowLeft: current - step,
-      PageUp: current + (stepCount ? step : 0.1),
-      PageDown: current - (stepCount ? step : 0.1),
+      PageUp: current + (steps() ? step : 0.1),
+      PageDown: current - (steps() ? step : 0.1),
       Home: 0,
       End: 1,
     };

@@ -30,7 +30,7 @@ export function createLoopDisplay(canvas, fields) {
   const ctx = canvas.getContext("2d");
   let frame = { peaks: [], position: 0, layers: 0 };
   let waiting = false;
-  let text = { length: "", loopModify: "" };
+  let text = { length: "", loopModify: "", clock: "" };
 
   async function poll() {
     if (!snapshot || waiting) return;
@@ -39,15 +39,16 @@ export function createLoopDisplay(canvas, fields) {
   }
 
   async function refreshText() {
-    const [length, loopModify] = await Promise.all([
+    const [length, loopModify, clock] = await Promise.all([
       rotaryIds.has("proto_loop_length") ? describe("proto_loop_length") : "",
       rotaryIds.has("proto_loop_modify") ? describe("proto_loop_modify") : "",
+      rotaryIds.has("proto_clock") ? describe("proto_clock") : "",   // set only with Smooth on
     ]);
-    text = { length, loopModify };
+    text = { length, loopModify, clock };
   }
 
   function kHz() {
-    const match = /([\d.]+)\s*kHz/i.exec(stepLabel("proto_clock"));
+    const match = /([\d.]+)\s*kHz/i.exec(text.clock || stepLabel("proto_clock"));
     return match ? Number(match[1]) : 64;
   }
 
@@ -66,7 +67,7 @@ export function createLoopDisplay(canvas, fields) {
     if (frame.layers > 1) tags.push(`<span class="tag">${frame.layers} layers</span>`);
     set(fields.tags, tags.join(""));
     set(fields.wet, `Wet <b>${stepLabel("proto_wet_mode")}</b> &nbsp;·&nbsp; Routing <b>${stepLabel("proto_routing")}</b>`);
-    set(fields.clock, `Clock <b>${stepLabel("proto_clock")}</b>`);
+    set(fields.clock, `Clock <b>${text.clock || stepLabel("proto_clock")}</b>`);
   }
 
   function draw() {
