@@ -113,9 +113,31 @@ TEST_CASE ("Each overdubbed pass adds a layer; No Dub stays at one", "[display]"
     }
 }
 
-TEST_CASE ("The display scan reads a bounded amount per call, whatever the block size", "[display]")
+TEST_CASE ("While listening with Half Loop on, the window shows only the last half-buffer", "[display][half]")
 {
-    // A small budget still gets round the whole buffer, a piece at a time.
+    // Tone, then half a buffer of silence: the full view still holds the tone on its left
+    // half; the half view is all silence, which is what engaging the loop would catch.
+    const auto loudBins = [] (bool half) {
+        Looper looper;
+        looper.setHalf (half);
+        looper.set (false, timelooper::LoopMode::tape, 0.69f);
+        float l = 0.0f, r = 0.0f;
+        for (int t = 0; t < Looper::bufferTicks; ++t)
+            looper.tick (0.25f, 0.25f, 0.0f, 0.0f, l, r);
+        for (int t = 0; t < Looper::bufferTicks / 2; ++t)
+            looper.tick (0.0f, 0.0f, 0.0f, 0.0f, l, r);
+        looper.scanDisplay (2 * Looper::bufferTicks);
+        int loud = 0;
+        for (const auto& p : looper.display().peaks)
+            loud += p.load() > 0.1f ? 1 : 0;
+        return loud;
+    };
+    CHECK (loudBins (false) == Looper::displayBins / 2);
+    CHECK (loudBins (true) == 0);
+}
+
+TEST_CASE ("A small scan budget still covers the whole buffer, a piece at a time", "[display]")
+{
     Looper looper;
     looper.set (false, timelooper::LoopMode::tape, 0.69f);
     float l = 0.0f, r = 0.0f;

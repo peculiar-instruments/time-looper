@@ -30,7 +30,7 @@ export function createLoopDisplay(canvas, fields) {
   const describe = getNativeFunction("describeParameter");
   const snapshot = connected ? getNativeFunction("loopSnapshot") : null;
   const ctx = canvas.getContext("2d");
-  let frame = { peaks: [], position: 0, layers: 0 };
+  let frame = { peaks: [], position: 1, windowStart: 0, layers: 0 };
   let waiting = false;
   let text = { length: "", loopModify: "", clock: "" };
 
