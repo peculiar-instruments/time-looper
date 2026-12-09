@@ -47,6 +47,9 @@ export function createRotaryControl(id, state, defaultNormalised, valueLabels = 
 
   let ready = false;
   const stepCount = valueLabels.length > 1 ? valueLabels.length - 1 : 0;
+  // Scale ticks round the knob: one per step for a short stepped list (Clock), else ten
+  // divisions. The stylesheet draws them from this angle.
+  dial.style.setProperty("--tick", `${270 / (stepCount && stepCount <= 12 ? stepCount : 10)}deg`);
 
   let formatTicket = 0;
 

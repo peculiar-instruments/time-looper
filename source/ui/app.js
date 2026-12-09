@@ -3,7 +3,7 @@ import { createRotaryControl } from "./rotary.js";
 import { createSwitchControl } from "./switch.js";
 import { createToggleControl } from "./toggle.js";
 
-// Which panel each control sits in. Anything unknown lands in "Output".
+// Which panel each control sits in. Anything unknown lands in the Timebase panel.
 const panels = {
   proto_wet_mode: "wet", proto_wet_time: "wet", proto_wet_modify: "wet", proto_wet_freeze: "wet",
   proto_loop_mode: "loop", proto_loop_on: "loop", proto_loop_overdub: "loop", proto_loop_fade: "loop", proto_loop_no_dub: "loop", proto_loop_length: "loop", proto_loop_modify: "loop",
@@ -11,13 +11,18 @@ const panels = {
   proto_tune_fade_floor: "tuning",
 };
 
-const place = (id, element) =>
+// data-param lets the stylesheet size or position one control (the big Clock knob)
+// without the markup naming any parameter.
+const place = (id, element) => {
+  element.dataset.param = id;
   document.querySelector(`#${panels[id] ?? "global"} .controls`).append(element);
+};
 
 // On/off buttons stack in one column at the end of their panel, like a row of footswitches,
 // so adding one (Overdub, No Dub) never pushes the panel wider.
 const placeButton = (id, element) => {
   const controls = document.querySelector(`#${panels[id] ?? "global"} .controls`);
+  element.dataset.param = id;
   let column = controls.querySelector(".buttons");
   if (!column) {
     column = document.createElement("div");
