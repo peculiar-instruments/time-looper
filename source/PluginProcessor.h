@@ -45,6 +45,9 @@ public:
     // What a knob currently sets, in real units ("375 ms", "Fwd +7 st"), for the UI.
     // Empty for parameters the capsule does not describe. Message thread.
     juce::String describeParameter (const juce::String& id) const;
+    // The knob position (0..1) for a value typed into its readout in real units ("2.5 s",
+    // "800 Hz"), -1 if nothing matches, or undefined (void) for a knob with no readout.
+    juce::var positionForText (const juce::String& id, const juce::String& text) const;
 
     // The loudest input sample (after Input Trim) since the last call, for the UI meter.
     // Any thread; lock-free.

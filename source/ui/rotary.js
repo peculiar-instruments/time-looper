@@ -13,18 +13,22 @@ export const valueHoldMs = 1500;
 // - Shift while dragging = fine adjustment, can be pressed or released mid-drag
 // - double-click (or Option/Alt-click) resets to the default
 // - arrow keys, Page Up/Down, Home/End when focused; Shift + arrows = fine
-// - double-click the value text to type a value
+// - double-click the value text to type a value: in the readout's own units ("2.5 s",
+//   "40 ms", "800 Hz") where the plugin describes the knob, else as a plain number
 //
 // `format`, if given, turns the knob position (0..1) into its readout, or a promise of it
 // (the plugin describes the knob in real units). An empty result falls back to the
 // plain readout. Call control.refresh() when a control it depends on moves.
+//
+// `parse`, if given, turns typed text into a knob position (0..1), or a promise of it: -1
+// for text that matches nothing, nothing at all for "not mine, read it as a plain number".
 //
 // `snaps`, if given, says whether a stepped knob is stepping right now: Clock stops
 // snapping to its steps while Smooth is on. It defaults to always.
 //
 // The knob is a plain element with role="slider". There is no native <input type="range">
 // underneath, so the browser's own slider handling can't fight the drag.
-export function createRotaryControl(id, state, defaultNormalised, valueLabels = [], format = undefined, snaps = () => true) {
+export function createRotaryControl(id, state, defaultNormalised, valueLabels = [], format = undefined, snaps = () => true, parse = undefined) {
   const control = document.createElement("div");
   const name = document.createElement("label");
   const dial = document.createElement("div");
@@ -43,15 +47,17 @@ export function createRotaryControl(id, state, defaultNormalised, valueLabels = 
   value.className = "rotary-value";
   value.type = "button";
   value.disabled = true;
-  value.title = "Double-click to enter a value";
+
   entry.className = "rotary-entry";
   entry.type = "text";
-  entry.inputMode = "decimal";
+  entry.inputMode = parse ? "text" : "decimal";
   entry.hidden = true;
   control.append(dial, name, value, entry);
 
   let ready = false;
   const stepCount = valueLabels.length > 1 ? valueLabels.length - 1 : 0;
+  // Stepped knobs (Clock) are set by dragging, not typing.
+  if (!stepCount) value.title = parse ? "Double-click to type a value, in these units or others (2.5 s, 40 ms, 800 Hz)" : "Double-click to enter a value";
   // Scale ticks round the knob: one per step for a short stepped list (Clock), else ten
   // divisions. The stylesheet draws them from this angle.
   dial.style.setProperty("--tick", `${270 / (stepCount && stepCount <= 12 ? stepCount : 10)}deg`);
@@ -176,7 +182,8 @@ export function createRotaryControl(id, state, defaultNormalised, valueLabels = 
   function openEntry() {
     if (stepCount) return; // stepped knobs: drag, arrows or double-click the knob
     if (value.disabled || !entry.hidden) return;
-    entry.value = String(state.getScaledValue());
+    // Start from what the readout says, so the units are there to edit.
+    entry.value = parse && value.textContent ? value.textContent.replace(/^~/, "") : String(state.getScaledValue());
     entry.removeAttribute("aria-invalid");
     value.hidden = true;
     entry.hidden = false;
@@ -198,7 +205,8 @@ export function createRotaryControl(id, state, defaultNormalised, valueLabels = 
   });
   entry.addEventListener("blur", () => closeEntry(false));
   entry.addEventListener("input", () => entry.removeAttribute("aria-invalid"));
-  entry.addEventListener("keydown", event => {
+  let entryTicket = 0;
+  entry.addEventListener("keydown", async event => {
     if (event.key === "Escape") {
       event.preventDefault();
       closeEntry(true);
@@ -207,13 +215,34 @@ export function createRotaryControl(id, state, defaultNormalised, valueLabels = 
     if (event.key !== "Enter") return;
     event.preventDefault();
     const text = entry.value.trim();
-    const number = Number(text);
-    if (!decimalNumber.test(text) || !Number.isFinite(number)) {
+    if (parse) {
+      const ticket = ++entryTicket;
+      let position;
+      try {
+        position = await parse(text);
+      } catch {
+        position = -1;
+      }
+      if (ticket !== entryTicket || entry.hidden) return;
+      if (typeof position === "number" && position >= 0) {
+        setWithGesture(snap(position));
+        closeEntry(true);
+        return;
+      }
+      if (typeof position === "number") {
+        entry.setAttribute("aria-invalid", "true");
+        return;
+      }
+    }
+    // A plain number on the parameter's own scale; its unit may follow ("40 %").
+    const { start, end, skew, label } = state.properties;
+    const plain = label && text.toLowerCase().endsWith(label.toLowerCase()) ? text.slice(0, -label.length).trim() : text;
+    const number = Number(plain);
+    if (!decimalNumber.test(plain) || !Number.isFinite(number)) {
       entry.setAttribute("aria-invalid", "true");
       return;
     }
 
-    const { start, end, skew } = state.properties;
     const fraction = clampUnit((number - start) / (end - start));
     setWithGesture(Math.pow(fraction, skew));
     closeEntry(true);

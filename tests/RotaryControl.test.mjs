@@ -255,3 +255,68 @@ test("overdub button is momentary: on while held, off when let go, every time", 
   button.trigger("keyup", { key: " " });
   assert.equal(value, false);
 });
+
+test("rotary entry takes the readout's own units when the plugin can read them", async () => {
+  const sent = [];
+  const incoming = new Map();
+  globalThis.document = { createElement: element };
+  globalThis.window = {
+    __JUCE__: {
+      initialisationData: { __juce__sliders: ["time"], __juce__functions: [], __juce__toggles: [], __juce__comboBoxes: [] },
+      backend: {
+        addEventListener(name, callback) { incoming.set(name, callback); },
+        emitEvent(name, event) { sent.push({ name, ...event }); },
+      },
+    },
+  };
+  try {
+    const { getSliderState } = await importSource("../JUCE/modules/juce_gui_extra/native/typescript/webview-interop/dist/index.js");
+    const { createRotaryControl } = await importSource("../source/ui/rotary.js");
+    const typed = [];
+    // Stands in for the plugin: "2.5 s" is a quarter of the way round, "banana" is nothing,
+    // and "mine?" isn't for it (a plain number).
+    const parse = text => {
+      typed.push(text);
+      return Promise.resolve(text === "2.5 s" ? 0.25 : text === "banana" ? -1 : undefined);
+    };
+    const control = createRotaryControl("time", getSliderState("time"), 0.5, [], () => Promise.resolve("~1.20 s"), undefined, parse);
+    const [, , value, entry] = control.children;
+    const receive = incoming.get("__juce__slidertime");
+    receive({ eventType: "propertiesChanged", name: "Time", label: "%", start: 0, end: 100, interval: 0, skew: 1 });
+    receive({ eventType: "valueChanged", value: 50 });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(value.textContent, "~1.20 s");
+    sent.length = 0;
+    const enter = async () => {
+      entry.events.get("keydown")({ key: "Enter", preventDefault() {} });
+      await new Promise(resolve => setTimeout(resolve, 0));
+    };
+
+    value.trigger("dblclick");
+    assert.equal(entry.value, "1.20 s");   // the readout, units and all, without the "~"
+
+    entry.value = "banana";
+    await enter();
+    assert.equal(entry.attributes.get("aria-invalid"), "true");
+    assert.equal(entry.hidden, false);
+    assert.equal(sent.length, 0);
+
+    entry.value = "2.5 s";
+    await enter();
+    assert.equal(entry.hidden, true);
+    assert.deepEqual(sent.map(event => event.eventType), ["sliderDragStarted", "valueChanged", "sliderDragEnded"]);
+    assert.ok(Math.abs(sent[1].value - 25) < 0.000001);
+    sent.length = 0;
+
+    // Not the plugin's: read as a plain number on the knob's scale, its unit allowed.
+    value.trigger("dblclick");
+    entry.value = "40 %";
+    await enter();
+    assert.equal(entry.hidden, true);
+    assert.ok(Math.abs(sent[1].value - 40) < 0.000001);
+    assert.deepEqual(typed, ["banana", "2.5 s", "40 %"]);
+  } finally {
+    delete globalThis.document;
+    delete globalThis.window;
+  }
+});

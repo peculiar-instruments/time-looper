@@ -108,6 +108,11 @@ PluginEditor::PluginEditor (PluginProcessor& owner)
                        .withNativeFunction ("describeParameter",
                                             [&owner] (const juce::Array<juce::var>& args, juce::WebBrowserComponent::NativeFunctionCompletion completion) {
                                                 completion (args.isEmpty() ? juce::String() : owner.describeParameter (args[0].toString()));
+                                            })
+                       // ...and where to put a knob for a value typed in those units.
+                       .withNativeFunction ("positionForText",
+                                            [&owner] (const juce::Array<juce::var>& args, juce::WebBrowserComponent::NativeFunctionCompletion completion) {
+                                                completion (args.size() < 2 ? juce::var() : owner.positionForText (args[0].toString(), args[1].toString()));
                                             });
 
     std::vector<juce::RangedAudioParameter*> controls;

@@ -55,6 +55,7 @@ const placeButton = (id, element) => {
 // describes them in real units ("375 ms", "Fwd +7 st", "Tape 1x"). They refresh when a
 // control they depend on moves.
 const describe = getNativeFunction("describeParameter");
+const positionForText = getNativeFunction("positionForText");
 const described = ["proto_clock", "proto_wet_time", "proto_wet_modify", "proto_loop_length", "proto_loop_modify", "proto_loop_fade", "proto_tune_fade_floor",
   "proto_tone", "proto_level_balance", "proto_direct_loop", "proto_ramp_speed", "proto_ramp_shape",
   "proto_tune_rv_size", "proto_tune_rv_decay", "proto_tune_rv_predelay", "proto_tune_rv_high_cut", "proto_tune_rv_diffusion"];
@@ -80,10 +81,11 @@ for (const { id, defaultNormalised, valueLabels, smoothWith } of data.rotaryPara
     continue;
   }
   const format = described.includes(id) ? () => describe(id) : undefined;
+  const parse = format ? text => positionForText(id, text) : undefined;
   // Clock steps unless Smooth is on.
   const smooth = smoothWith && toggleIds.includes(smoothWith) ? getToggleState(smoothWith) : null;
   const snaps = smooth ? () => !smooth.getValue() : undefined;
-  const control = createRotaryControl(id, getSliderState(id), defaultNormalised, labels, format, snaps);
+  const control = createRotaryControl(id, getSliderState(id), defaultNormalised, labels, format, snaps, parse);
   if (format) describedControls.push(control);
   rotaries.set(id, { control, defaultNormalised });
   place(id, control);

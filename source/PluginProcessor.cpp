@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include "capsules/time-looper/Readouts.h"
+#include "capsules/time-looper/TypedValue.h"
 #include "PluginEditor.h"
 #include "dsp/SafetyClip.h"
 #include "params/Params.h"
@@ -291,6 +292,30 @@ juce::String PluginProcessor::describeParameter (const juce::String& id) const
     const auto get = getter();
     return juce::String (timelooper::readout::describe (id.toStdString(), timelooper::Capsule::read (get),
                                                         timelooper::Capsule::tickRate (get)));
+}
+
+juce::var PluginProcessor::positionForText (const juce::String& id, const juce::String& text) const
+{
+    auto* parameter = parameters.getParameter (id);
+    const auto* target = parameters.getRawParameterValue (id);
+    if (parameter == nullptr || target == nullptr)
+        return {};
+    // The readout as it would be with this knob at `position` and everything else as now.
+    const auto describeAt = [&] (float position) {
+        const auto moved = parameter->convertFrom0to1 (position);
+        const auto get = [&] (const auto& entry) {
+            for (const auto& [key, atomic] : values)
+                if (key == &entry)
+                    return atomic == target ? moved : atomic->load (std::memory_order_relaxed);
+            return 0.0f;
+        };
+        return timelooper::readout::describe (id.toStdString(), timelooper::Capsule::read (get), timelooper::Capsule::tickRate (get));
+    };
+    const auto current = parameter->getValue();
+    if (describeAt (current).empty())
+        return {};
+    const auto position = timelooper::typed::positionFor (text.toStdString(), describeAt, current);
+    return position ? static_cast<double> (*position) : -1.0;
 }
 
 float PluginProcessor::value (const void* parameter) const noexcept
