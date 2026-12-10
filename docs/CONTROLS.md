@@ -1,6 +1,6 @@
 # Controls reference
 
-**Generated from the plugin. Don't edit by hand.** Regenerate after changing a parameter, a range or a readout:
+**Generated from the plugin. Do not edit by hand.** It is regenerated when someone runs this, not on every build, so it can be behind the code:
 
 ```bash
 ./Builds/review/Tests "[.write-controls-doc]"

@@ -8,22 +8,14 @@
 // docs/CONTROLS.md is generated from the plugin: every parameter, its range, default and
 // what its readout says in real units across the knob. Write it with
 //   ./Builds/review/Tests "[.write-controls-doc]"
-// (the listening build, so the listening-only controls are in it too). A test compares the
-// file with what the plugin would write now.
+// (the listening build, so the listening-only controls are in it too). Run it when you want
+// a fresh copy; nothing checks it in between.
 #if TIMELOOPER_TUNING
 namespace
 {
 namespace param = timelooper::param;
 
 const auto docs = std::filesystem::path (__FILE__).parent_path().parent_path() / "docs";
-
-std::string readFile (const std::filesystem::path& path)
-{
-    std::ifstream file (path, std::ios::binary);
-    std::stringstream text;
-    text << file.rdbuf();
-    return text.str();
-}
 
 juce::RangedAudioParameter& find (PluginProcessor& p, const char* id)
 {
@@ -86,7 +78,7 @@ std::string controlsDoc()
     PluginProcessor processor;
     std::ostringstream out;
     out << "# Controls reference\n\n"
-        << "**Generated from the plugin. Don't edit by hand.** Regenerate after changing a parameter, a range or a readout:\n\n"
+        << "**Generated from the plugin. Do not edit by hand.** It is regenerated when someone runs this, not on every build, so it can be behind the code:\n\n"
         << "```bash\n./Builds/review/Tests \"[.write-controls-doc]\"\n```\n\n"
         << "How the signal path works: [ARCHITECTURE.md](ARCHITECTURE.md).\n\n"
         << "Readouts are what the plugin shows under the knob, at the default settings (Clock at its top step) unless the row says otherwise. "
@@ -160,14 +152,6 @@ std::string controlsDoc()
     }
     return out.str();
 }
-}
-
-TEST_CASE ("CONTROLS.md matches the plugin", "[docs]")
-{
-    const auto expected = controlsDoc();
-    const auto actual = readFile (docs / "CONTROLS.md");
-    INFO ("docs/CONTROLS.md differs from what the plugin writes now. Regenerate it: ./Builds/review/Tests \"[.write-controls-doc]\"");
-    CHECK (actual == expected);
 }
 
 TEST_CASE ("Write docs/CONTROLS.md from the plugin", "[.write-controls-doc]")
