@@ -260,6 +260,12 @@ TEST_CASE ("Every exposed parameter audibly changes the output at min, mid and m
         // Trails only acts when the wet is switched off with a tail ringing.
         if (is (e.id, param::trails))
             e.testedElsewhere = true;
+#if TIMELOOPER_TUNING
+        // Reset Knobs is a trigger (it puts the reverb knobs back), not a sound of its own:
+        // tested in MidiLearn.cpp.
+        if (is (e.id, param::tuneReverbReset))
+            e.testedElsewhere = true;
+#endif
     }
 
     // Every parameter the plugin exposes must be covered above.

@@ -63,6 +63,9 @@ public:
     // Applies the CCs that arrived since the last call. Runs on a 10 ms timer; public so
     // tests can call it without a message loop.
     void applyMidi();
+    // Listening build: if Reset Knobs is on, puts the five reverb knobs back to the middle
+    // and turns it off. Runs on the same 10 ms timer; public for tests.
+    void applyReverbReset();
 
     // Reverb presets (listening build, presets/ReverbPresets.h). Message thread. Each returns
     // { ok, message } for the panel, except the list: [{ name, reverb, type }].
@@ -74,7 +77,11 @@ public:
     void setReverbPresetFolder (const juce::File& folder, bool useTrash = true) { reverbPresets = ReverbPresets (folder, useTrash); }
 
 private:
-    void timerCallback() override { applyMidi(); }
+    void timerCallback() override
+    {
+        applyMidi();
+        applyReverbReset();
+    }
     void receiveMidi (const juce::MidiBuffer& midi) noexcept;
     int parameterIndex (const juce::String& id) const;
 

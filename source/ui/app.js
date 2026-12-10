@@ -101,7 +101,8 @@ for (const id of dependsOn) {
   };
 }
 const momentary = ["proto_loop_overdub"];
-for (const id of data.toggleParameters ?? [])
+// Reset Knobs is drawn as the Reverb panel's Reset button (below), not as a footswitch.
+for (const id of (data.toggleParameters ?? []).filter(id => id !== "proto_tune_rv_reset"))
   placeButton(id, createToggleControl(id, getToggleState(id), { momentary: momentary.includes(id) }));
 
 // Half Loop halves the Length readout; Smooth changes how Clock reads and moves.
@@ -191,41 +192,36 @@ if (data.inputMeter && document.querySelector('[data-param="input_trim"]')) {
 }
 
 // Reset: the five voicing knobs back to the middle, where each leaves the reverb type as it
-// is, so after changing Type you hear that type's own settings. One gesture per knob, so the
-// host records it and undo brings the knobs back.
+// is. The button turns on the Reset Knobs parameter and the plugin does the reset (and turns
+// it off again), so a learned MIDI button does exactly the same with the window closed.
+// Right-click it for MIDI Learn, like any control.
 {
-  const knobs = ["proto_tune_rv_size", "proto_tune_rv_decay", "proto_tune_rv_predelay", "proto_tune_rv_high_cut",
-    "proto_tune_rv_diffusion"].filter(id => rotaries.has(id));
   const panel = document.querySelector("#reverb-lab .controls");
-  if (panel && knobs.length) {
+  if (panel && toggleIds.includes("proto_tune_rv_reset")) {
+    const state = getToggleState("proto_tune_rv_reset");
     const reset = document.createElement("button");
     reset.type = "button";
     reset.className = "selector-option reverb-reset";
+    reset.dataset.param = "proto_tune_rv_reset";
     reset.textContent = "Reset knobs";
-    reset.title = "Set the five knobs back to the middle: this Type's own settings";
+    reset.title = "Set the five knobs back to the middle: this Type's own settings. Right-click for MIDI Learn.";
+    const press = () => {
+      state.setValue(true);
+      // The plugin resets within 10 ms; then refresh the readouts.
+      setTimeout(refreshDescribed, 60);
+    };
     // Lit while held, like a footswitch; the knobs jump back as it goes down.
     const release = () => { reset.dataset.pressed = "false"; };
     reset.addEventListener("pointerdown", event => {
       if (event.button !== 0 || event.ctrlKey) return;
       reset.dataset.pressed = "true";
-      resetKnobs();
+      press();
     });
     reset.addEventListener("pointerup", release);
     reset.addEventListener("pointerleave", release);
     reset.addEventListener("pointercancel", release);
     // Keyboard: Space or Enter.
-    reset.addEventListener("click", event => { if (event.detail === 0) resetKnobs(); });
-    const resetKnobs = () => {
-      for (const id of knobs) {
-        const { control, defaultNormalised } = rotaries.get(id);
-        const state = getSliderState(id);
-        state.sliderDragStarted();
-        state.setNormalisedValue(defaultNormalised ?? 0.5);
-        state.sliderDragEnded();
-        control.refresh();
-      }
-      refreshDescribed();
-    };
+    reset.addEventListener("click", event => { if (event.detail === 0) press(); });
     panel.append(reset);
   }
 }

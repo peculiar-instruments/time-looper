@@ -258,6 +258,26 @@ void PluginProcessor::applyMidi()
         });
 }
 
+void PluginProcessor::applyReverbReset()
+{
+#if TIMELOOPER_TUNING
+    namespace param = timelooper::param;
+    auto* reset = parameters.getParameter (param::tuneReverbReset.id);
+    if (reset == nullptr || reset->getValue() < 0.5f)
+        return;
+    for (const auto* knob : { &param::tuneReverbSize, &param::tuneReverbDecay, &param::tuneReverbPreDelay, &param::tuneReverbHighCut, &param::tuneReverbDiffusion })
+        if (auto* p = parameters.getParameter (knob->id))
+        {
+            p->beginChangeGesture();
+            p->setValueNotifyingHost (p->getDefaultValue());
+            p->endChangeGesture();
+        }
+    reset->beginChangeGesture();
+    reset->setValueNotifyingHost (0.0f);
+    reset->endChangeGesture();
+#endif
+}
+
 void PluginProcessor::receiveMidi (const juce::MidiBuffer& midi) noexcept
 {
     // Raw bytes, so nothing is built or allocated: a CC is 0xBn, controller, value.

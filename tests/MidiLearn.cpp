@@ -341,3 +341,39 @@ TEST_CASE ("MIDI learn: bad mapping entries in a saved state are skipped", "[mid
     REQUIRE (mappingsOf (p, "proto_mix").size() == 1);
     CHECK (mappingsOf (p, "proto_mix")[0].toString() == "CC 11");
 }
+
+#if TIMELOOPER_TUNING
+TEST_CASE ("MIDI learn: a button resets the reverb knobs, with no window open, every press", "[midi]")
+{
+    Fixture f;
+    auto& p = f.processor;
+    const char* knobs[] = { "proto_tune_rv_size", "proto_tune_rv_decay", "proto_tune_rv_predelay", "proto_tune_rv_high_cut", "proto_tune_rv_diffusion" };
+    p.midiLearn ("proto_tune_rv_reset");
+    send (p, { { 1, 60, 127 } });   // the teaching press
+    send (p, { { 1, 60, 0 } });
+    p.applyReverbReset();
+    REQUIRE (mappingsOf (p, "proto_tune_rv_reset").size() == 1);
+
+    for (int press = 0; press < 2; ++press)
+    {
+        for (const auto* id : knobs)
+            setValue (p, id, 0.9f);
+        // A momentary button: press (127), the 10 ms timer runs, release (0).
+        send (p, { { 1, 60, 127 } });
+        p.applyReverbReset();
+        for (const auto* id : knobs)
+        {
+            INFO ("press " << press << ": " << id);
+            CHECK (value (p, id) == Catch::Approx (0.5f));
+        }
+        CHECK (value (p, "proto_tune_rv_reset") == 0.0f);   // turned straight off again
+        send (p, { { 1, 60, 0 } });
+        p.applyReverbReset();
+    }
+
+    // Untouched otherwise: the knobs stay where they are put.
+    setValue (p, "proto_tune_rv_size", 0.2f);
+    p.applyReverbReset();
+    CHECK (value (p, "proto_tune_rv_size") == Catch::Approx (0.2f));
+}
+#endif

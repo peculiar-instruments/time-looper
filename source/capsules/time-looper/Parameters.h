@@ -104,5 +104,14 @@ inline constexpr std::array stepped { &clock, &wetMode, &routing, &loopMode, &sp
 #else
 inline constexpr std::array stepped { &clock, &wetMode, &routing, &loopMode, &spreadSolo };
 #endif
+#if TIMELOOPER_TUNING
+// PROTOTYPE-ONLY: Reset Knobs, a trigger. Turning it on (the panel button, a learned MIDI
+// button, automation) puts the five reverb knobs back to the middle, and the plugin turns it
+// straight off again (PluginProcessor::applyReverbReset), so it works with the window closed.
+inline constexpr BoolParameter tuneReverbReset { "proto_tune_rv_reset", "Reset Knobs", false, 1 };
+inline constexpr std::array bools { &wetOn, &wetFreeze, &loopOn, &loopOverdub, &loopNoDub, &trails, &dryKill, &loopHalf, &spread, &smooth, &rampClock, &rampMix, &rampSweepTop,
+    &tuneReverbReset };
+#else
 inline constexpr std::array bools { &wetOn, &wetFreeze, &loopOn, &loopOverdub, &loopNoDub, &trails, &dryKill, &loopHalf, &spread, &smooth, &rampClock, &rampMix, &rampSweepTop };
+#endif
 }
