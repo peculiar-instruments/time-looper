@@ -820,3 +820,21 @@ TEST_CASE ("The loop plays with Freeze on, in every wet mode, as it does with Fr
                 CHECK (db (frozen / free) > -7.0);
             }
 }
+
+#if TIMELOOPER_TUNING
+TEST_CASE ("Every reverb in the slot is heard, with every type", "[behaviour][reverb-heard]")
+{
+    for (int algorithm = 0; algorithm < static_cast<int> (timelooper::ReverbSlot::count); ++algorithm)
+        for (int type = 0; type < static_cast<int> (timelooper::reverbtype::count); ++type)
+        {
+            const auto out = standardScenario ([&] (PluginProcessor& p) {
+                                 set (p, param::tuneReverb.id, static_cast<float> (algorithm));
+                                 set (p, param::tuneReverbType.id, static_cast<float> (type));
+                             }).left;
+            const auto pedal = standardScenario ([] (PluginProcessor&) {}).left;
+            INFO (timelooper::ReverbSlot::names[static_cast<std::size_t> (algorithm)] << " " << timelooper::reverbtype::names[static_cast<std::size_t> (type)]
+                                                                                     << ": power " << power (out) << " (8-line Pedal " << power (pedal) << ")");
+            CHECK (power (out) > 0.1 * power (pedal));
+        }
+}
+#endif

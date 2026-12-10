@@ -138,6 +138,27 @@ public:
         return static_cast<double> (sizeFor (time)) * std::log (0.001) / std::log (static_cast<double> (decayFor (time)));
     }
 
+    // For the readouts (listening build): the longest line in ticks (the room), and the
+    // damping low-pass's corner on the longest line in cycles per tick (0: no damping).
+    static double roomTicksFor (float time, float size) noexcept
+    {
+        return std::min (static_cast<double> (sizeFor (std::clamp (time, 0.0f, 1.0f)) * size), static_cast<double> (bufferSize));
+    }
+    static double dampingCyclesFor (float time, const Voicing& v) noexcept
+    {
+        const auto t = std::clamp (time, 0.0f, 1.0f);
+        auto logDecay = std::log (decayFor (t));
+        if (std::abs (v.size - v.decay) > 1.0e-6f)
+            logDecay = std::min (logDecay * v.size / v.decay, -0.0005f);
+        const auto brightExtra = 1.0f / std::clamp (brightDecayShare (t) * v.brightness, 0.05f, 0.95f) - 1.0f;
+        return cyclesFor (lowPassFor (std::exp (logDecay * brightExtra)));
+    }
+    // A one-pole low-pass's corner (cycles per tick) from its coefficient; 0 when it passes all.
+    static double cyclesFor (float coefficient) noexcept
+    {
+        return coefficient >= 0.999f ? 0.0 : -std::log (1.0 - static_cast<double> (coefficient)) / 6.283185307179586;
+    }
+
     // Called every tick. Cheap: the per-line coefficients are worked out again only every
     // few ticks while Time or Modify moves (and at once when Freeze changes).
     void set (float time, float modify, bool freezeOn) noexcept

@@ -30,6 +30,8 @@ namespace timelooper
 // - reset (): clear at once, from the message thread or prepare.
 // - startClear / clearStep / clearDone: clear a chunk per tick while the reverb is silent.
 // - decayTicksFor (time): rough RT60 in ticks, for the Time readout.
+// - roomTicksFor (time, size) / dampingCyclesFor (time, voicing): its longest delay and its
+//   damping corner (cycles per tick, 0 for none), for the Size and Damping readouts.
 template <typename T>
 concept SlotReverb = std::default_initializable<T>
                      && requires (T reverb, const T constReverb, float value, bool flag, float& out) {
@@ -45,6 +47,8 @@ concept SlotReverb = std::default_initializable<T>
                             { reverb.clearStep() } -> std::same_as<bool>;
                             { constReverb.clearDone() } -> std::same_as<bool>;
                             { T::decayTicksFor (value) } -> std::convertible_to<double>;
+                            { T::roomTicksFor (value, value) } -> std::convertible_to<double>;
+                            { T::dampingCyclesFor (value, Voicing {}) } -> std::convertible_to<double>;
                         };
 
 // The wet engine's reverb slot: holds every reverb in the list below. To add a reverb,
@@ -204,6 +208,22 @@ public:
         std::size_t index = 0;
         ((index++ == algorithm ? (void) (ticks = Reverbs::decayTicksFor (time)) : (void) 0), ...);
         return ticks;
+    }
+
+    static double roomTicksFor (std::size_t algorithm, float time, float size) noexcept
+    {
+        auto ticks = 0.0;
+        std::size_t index = 0;
+        ((index++ == algorithm ? (void) (ticks = Reverbs::roomTicksFor (time, size)) : (void) 0), ...);
+        return ticks;
+    }
+
+    static double dampingCyclesFor (std::size_t algorithm, float time, const Voicing& v) noexcept
+    {
+        auto cycles = 0.0;
+        std::size_t index = 0;
+        ((index++ == algorithm ? (void) (cycles = Reverbs::dampingCyclesFor (time, v)) : (void) 0), ...);
+        return cycles;
     }
 
 private:

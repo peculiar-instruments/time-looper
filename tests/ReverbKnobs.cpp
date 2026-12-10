@@ -139,3 +139,82 @@ TEST_CASE ("Every voicing knob audibly changes every reverb", "[reverb-slot][kno
     }
 }
 #endif
+
+#if TIMELOOPER_TUNING
+    #include "capsules/time-looper/Parameters.h"
+    #include <PluginProcessor.h>
+namespace
+{
+void setParameter (PluginProcessor& processor, const char* id, float value)
+{
+    for (auto* p : processor.getParameters())
+        if (auto* r = dynamic_cast<juce::RangedAudioParameter*> (p); r != nullptr && r->getParameterID() == id)
+            r->setValueNotifyingHost (r->convertTo0to1 (value));
+}
+}
+
+TEST_CASE ("Print the reverb knob readouts", "[.readout-print]")
+{
+    namespace param = timelooper::param;
+    PluginProcessor processor;
+    const std::array knobs { &param::tuneReverbSize, &param::tuneReverbDecay, &param::tuneReverbPreDelay, &param::tuneReverbDamping, &param::tuneReverbDiffusion };
+    for (int a = 0; a < 4; ++a)
+        for (const auto type : { 3, 1, 4 })
+        {
+            setParameter (processor, param::tuneReverb.id, float (a));
+            setParameter (processor, param::tuneReverbType.id, float (type));
+            printf ("%s %s:", ReverbSlot::names[std::size_t (a)], reverbtype::names[std::size_t (type)]);
+            for (const auto* knob : knobs)
+            {
+                printf ("  %s", knob->name);
+                for (const auto v : { 0.0f, 50.0f, 100.0f })
+                {
+                    setParameter (processor, knob->id, v);
+                    printf (" [%s]", processor.describeParameter (knob->id).toRawUTF8());
+                }
+                setParameter (processor, knob->id, 50.0f);
+            }
+            printf ("\n");
+        }
+}
+#endif
+
+#if TIMELOOPER_TUNING
+TEST_CASE ("Reverb knob readouts are in real units and move the right way", "[reverb-slot][readouts]")
+{
+    namespace param = timelooper::param;
+    PluginProcessor processor;
+    const auto read = [&] (const params::FloatParameter& knob, float value) {
+        setParameter (processor, knob.id, value);
+        const auto text = processor.describeParameter (knob.id);
+        setParameter (processor, knob.id, 50.0f);
+        return text;
+    };
+    // The number at the front, in Hz for Damping.
+    const auto number = [] (const juce::String& text) {
+        return text.getDoubleValue() * (text.endsWith ("kHz") ? 1000.0 : 1.0);
+    };
+    for (int a = 0; a < static_cast<int> (ReverbSlot::count); ++a)
+    {
+        setParameter (processor, param::tuneReverb.id, static_cast<float> (a));
+        setParameter (processor, param::tuneReverbType.id, 3.0f);   // Hall
+        INFO (ReverbSlot::names[static_cast<std::size_t> (a)]);
+        // Size in metres, bigger clockwise.
+        CHECK (read (param::tuneReverbSize, 0.0f).endsWith (" m"));
+        CHECK (number (read (param::tuneReverbSize, 100.0f)) > 2.0 * number (read (param::tuneReverbSize, 0.0f)));
+        // Decay in seconds, longer clockwise.
+        CHECK (read (param::tuneReverbDecay, 100.0f).endsWith (" s"));
+        CHECK (read (param::tuneReverbDecay, 0.0f).endsWith ("ms"));
+        // Pre-delay: None to 100 ms.
+        CHECK (read (param::tuneReverbPreDelay, 0.0f) == "None");
+        CHECK (read (param::tuneReverbPreDelay, 100.0f) == "100 ms");
+        // Damping in kHz, lower (darker) clockwise.
+        const auto middle = read (param::tuneReverbDamping, 50.0f), most = read (param::tuneReverbDamping, 100.0f);
+        CHECK (middle.endsWith ("Hz"));
+        CHECK (number (most) < 0.5 * number (middle));
+        // Diffusion 0% to 100%.
+        CHECK (read (param::tuneReverbDiffusion, 0.0f) == "0%");
+        CHECK (read (param::tuneReverbDiffusion, 100.0f) == "100%");
+    }
+}
+#endif

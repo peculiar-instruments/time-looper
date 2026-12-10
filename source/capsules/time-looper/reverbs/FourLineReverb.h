@@ -100,6 +100,18 @@ public:
         return static_cast<double> (sizeFor (time)) * std::log (0.001) / std::log (static_cast<double> (decayFor (time)));
     }
 
+    // For the readouts: the longest line (the room), and the damping low-pass's corner in
+    // cycles per tick (0: no damping).
+    static double roomTicksFor (float time, float size) noexcept
+    {
+        return std::min (static_cast<double> (sizeFor (std::clamp (time, 0.0f, 1.0f)) * size), static_cast<double> (bufferSize));
+    }
+    static double dampingCyclesFor (float, const Voicing& v) noexcept
+    {
+        const auto a = std::clamp (0.55f * v.brightness, 0.05f, 1.0f);
+        return a >= 0.999f ? 0.0 : -std::log (1.0 - static_cast<double> (a)) / 6.283185307179586;
+    }
+
     void set (float time, float modify, bool freezeOn) noexcept
     {
         targetSize = std::min (sizeFor (time) * voicing.size, static_cast<float> (bufferSize));

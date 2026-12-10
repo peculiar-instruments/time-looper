@@ -165,29 +165,35 @@ inline std::string describe (std::string_view id, const Settings& s, double tick
         std::snprintf (text, sizeof (text), "%.1f dB/pass", static_cast<double> (s.fadeFloorDb));
         return text;
     }
-    // Reverb voicing knobs: how far each moves the type's own setting.
+    // Reverb voicing knobs: what the loaded reverb now does, in real units at this Clock
+    // (the type's own at 12 o'clock).
     {
-        const auto times = [] (float factor) {
-            char text[32];
-            std::snprintf (text, sizeof (text), "x%.2f", static_cast<double> (factor));
-            return std::string (text);
-        };
-        const auto& k = s.reverbKnobs;
+        const auto& v = s.reverbVoicing.reverb;
+        char text[32];
+        // Size: the room whose echo paths match the reverb's longest delay, at 343 m/s.
         if (id == param::tuneReverbSize.id)
-            return times (reverbtype::sizeFactor (k.size));
+        {
+            const auto metres = ReverbSlot::roomTicksFor (s.reverbAlgorithm, s.wetTime, v.size) / tickHz * 343.0;
+            std::snprintf (text, sizeof (text), metres >= 10.0 ? "%.0f m" : "%.1f m", metres);
+            return text;
+        }
+        // Decay: the reverb time (60 dB down), as on Time.
         if (id == param::tuneReverbDecay.id)
-            return times (reverbtype::decayFactor (k.decay));
+            return seconds (ReverbSlot::decayTicksFor (s.reverbAlgorithm, s.wetTime) * static_cast<double> (v.decay), tickHz);
         if (id == param::tuneReverbPreDelay.id)
             return s.reverbVoicing.preDelayTicks < 0.5f ? std::string ("None") : seconds (static_cast<double> (s.reverbVoicing.preDelayTicks), tickHz);
+        // Damping: the frequency above which the tail dies away faster (lower = darker).
         if (id == param::tuneReverbDamping.id)
         {
-            const auto factor = reverbtype::brightnessFactor (k.damping);
-            if (std::abs (factor - 1.0f) < 0.01f)
-                return "As type";
-            return factor > 1.0f ? "Brighter " + times (factor) : "Darker " + times (1.0f / factor);
+            const auto hz = ReverbSlot::dampingCyclesFor (s.reverbAlgorithm, s.wetTime, v) * tickHz;
+            if (hz <= 0.0 || hz >= 0.45 * tickHz)
+                return "Off";
+            std::snprintf (text, sizeof (text), hz >= 1000.0 ? "%.1f kHz" : "%.0f Hz", hz >= 1000.0 ? hz / 1000.0 : hz);
+            return text;
         }
+        // Diffusion: how smeared the echoes are, 0% (separate) to 100% (a smooth wash).
         if (id == param::tuneReverbDiffusion.id)
-            return times (reverbtype::amountFactor (k.diffusion));
+            return percent ("", std::clamp (0.5f * v.diffusion, 0.0f, 1.0f));
     }
 #endif
     if (id == param::loopModify.id)

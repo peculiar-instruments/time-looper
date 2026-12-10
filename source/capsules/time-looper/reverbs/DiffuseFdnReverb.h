@@ -72,6 +72,8 @@ public:
     void setSpread (bool on, float width) noexcept { tank.setSpread (on, width); }
 
     static double decayTicksFor (float time) noexcept { return EightLineReverb::decayTicksFor (time); }
+    static double roomTicksFor (float time, float size) noexcept { return EightLineReverb::roomTicksFor (time, size); }
+    static double dampingCyclesFor (float time, const Voicing& v) noexcept { return EightLineReverb::dampingCyclesFor (time, v); }
 
     void set (float time, float modify, bool freezeOn) noexcept
     {

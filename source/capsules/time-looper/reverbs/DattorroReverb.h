@@ -90,6 +90,26 @@ public:
     // The tank's size for a Time position: the paper's plate at about two thirds of Time.
     static float scaleFor (float time) noexcept { return minimumScale + 1.6f * time * time; }
 
+    // For the readouts: the longest delay in the tank (the room), and the damping
+    // low-pass's corner in cycles per tick (0: no damping).
+    static float tankScaleFor (float time, float size) noexcept
+    {
+        return std::clamp (scaleFor (std::clamp (time, 0.0f, 1.0f)) * size, minimumScale * 0.5f, maximumScale);
+    }
+    static double roomTicksFor (float time, float size) noexcept { return 4453.0 * tickScale * tankScaleFor (time, size); }
+    static float dampingFor (float brightness) noexcept
+    {
+        // About 6 kHz at the top Clock step for a plate (bright), moved by brightness squared:
+        // about 1.5 kHz (darker x2) to the top of the band (brighter x2).
+        const auto cutoff = 6000.0f / 62500.0f * brightness * brightness;
+        return std::clamp (1.0f - std::exp (-6.2831853f * cutoff), 0.05f, 1.0f);
+    }
+    static double dampingCyclesFor (float, const Voicing& v) noexcept
+    {
+        const auto a = dampingFor (v.brightness);
+        return a >= 0.999f ? 0.0 : -std::log (1.0 - static_cast<double> (a)) / 6.283185307179586;
+    }
+
     // The same tail length as the 8-line at this Time.
     static double decayTicksFor (float time) noexcept { return EightLineReverb::decayTicksFor (time); }
 
@@ -211,7 +231,7 @@ private:
     void update() noexcept
     {
         auto& k = coefficients;
-        targetScale = std::clamp (scaleFor (timeSetting) * voicing.size, minimumScale * 0.5f, maximumScale);
+        targetScale = tankScaleFor (timeSetting, voicing.size);
         // Modify is the smear: diffusion and wobble grow with it, none at min.
         const auto smear = std::sqrt (modifySetting);
         const auto diffusion = std::clamp (smear * voicing.diffusion, 0.0f, 1.13f);
@@ -229,11 +249,8 @@ private:
         k.decay = frozen ? 1.0f : decay;
         // The paper's second tank diffusion follows the decay.
         k.decayDiffusion2 = std::clamp (decay + 0.15f, 0.25f, 0.5f) * std::min (1.0f, diffusion);
-        // Damping: a one-pole low-pass in the tank, about 6 kHz at the top Clock step for a
-        // plate (bright), moved by brightness squared: about 1.5 kHz (darker x2) to the top
-        // of the band (brighter x2), so the knob is as strong as on the other reverbs.
-        const auto cutoff = 6000.0f / 62500.0f * voicing.brightness * voicing.brightness;
-        k.damping = frozen ? 1.0f : std::clamp (1.0f - std::exp (-6.2831853f * cutoff), 0.05f, 1.0f);
+        // Damping: a one-pole low-pass in the tank (dampingFor), as strong as on the others.
+        k.damping = frozen ? 1.0f : dampingFor (voicing.brightness);
         // A longer decay piles up more energy: turn the output down to keep the level even.
         k.levelCompensation = std::pow (std::sqrt (1.0f - decay * decay) / 0.8f, 0.7f);
     }

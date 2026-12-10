@@ -58,7 +58,8 @@ const describe = getNativeFunction("describeParameter");
 const described = ["proto_clock", "proto_wet_time", "proto_wet_modify", "proto_loop_length", "proto_loop_modify", "proto_loop_fade", "proto_tune_fade_floor",
   "proto_tone", "proto_level_balance", "proto_direct_loop", "proto_ramp_speed", "proto_ramp_shape",
   "proto_tune_rv_size", "proto_tune_rv_decay", "proto_tune_rv_predelay", "proto_tune_rv_damping", "proto_tune_rv_diffusion"];
-const dependsOn = ["proto_clock", "proto_wet_mode", "proto_loop_mode", "proto_tune_fade_floor", "proto_tune_reverb", "proto_tune_rv_type", "proto_tune_rv_decay"].filter(id =>
+const dependsOn = ["proto_clock", "proto_wet_mode", "proto_wet_time", "proto_loop_mode", "proto_tune_fade_floor", "proto_tune_reverb", "proto_tune_rv_type",
+  "proto_tune_rv_size", "proto_tune_rv_decay"].filter(id =>
   (window.__JUCE__.initialisationData.rotaryParameters ?? []).some(p => p.id === id));
 const describedControls = [];
 
