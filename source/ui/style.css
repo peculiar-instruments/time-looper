@@ -452,7 +452,7 @@ input { user-select: text; -webkit-user-select: text; }
 /* Reverb presets (listening build), beside Fade Floor: a menu and its buttons, then a
    name and Save, with what happened. */
 .presets { display: grid; gap: 5px; margin-left: 12px; align-self: center; }
-.presets-name { font: 700 11px/1 var(--serif); letter-spacing: .14em; text-transform: uppercase; color: var(--cream-dim); }
+.presets-name { white-space: nowrap; font: 700 11px/1 var(--serif); letter-spacing: .14em; text-transform: uppercase; color: var(--cream-dim); }
 .presets-row { display: flex; gap: 4px; align-items: center; }
 .presets .selector-option { font-size: 11px; padding: 4px 6px; white-space: nowrap; }
 .lower .control > label { white-space: nowrap; }
@@ -466,7 +466,7 @@ input { user-select: text; -webkit-user-select: text; }
 .presets-menu { width: 150px; }
 .presets-input { width: 150px; }
 .presets-input:focus, .presets-menu:focus { outline: 1px solid var(--brass-hi); }
-.presets-status { font: 600 10px var(--sans); color: var(--brass-hi); margin-left: 8px; max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.presets-status { font: 600 10px var(--sans); color: var(--brass-hi); margin-left: 8px; max-width: 150px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .presets-status[data-ok="false"] { color: var(--record); }
 
 /* Ramping's three switches two high (two columns), not three: a lower bottom row. */
