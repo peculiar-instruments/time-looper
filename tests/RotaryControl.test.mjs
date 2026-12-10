@@ -339,3 +339,48 @@ test("rotary entry takes the readout's own units when the plugin can read them",
     delete globalThis.window;
   }
 });
+
+test("a stepped knob takes typing when the plugin reads the text, and lands on a step", async () => {
+  const sent = [];
+  const incoming = new Map();
+  globalThis.document = { createElement: element };
+  globalThis.window = {
+    __JUCE__: {
+      initialisationData: { __juce__sliders: ["clock"], __juce__functions: [], __juce__toggles: [], __juce__comboBoxes: [] },
+      backend: {
+        addEventListener(name, callback) { incoming.set(name, callback); },
+        emitEvent(name, event) { sent.push({ name, ...event }); },
+      },
+    },
+  };
+  try {
+    const { getSliderState } = await importSource("../JUCE/modules/juce_gui_extra/native/typescript/webview-interop/dist/index.js");
+    const { createRotaryControl } = await importSource("../source/ui/rotary.js");
+    const labels = ["2 kHz", "4 kHz", "8 kHz"];
+    const plainStepped = createRotaryControl("clock", getSliderState("clock"), 1, labels);
+    const typedStepped = createRotaryControl("clock", getSliderState("clock"), 1, labels, () => Promise.resolve(""), () => true,
+      () => Promise.resolve(0.6));   // between steps 1 and 2, nearer 1
+    const receive = incoming.get("__juce__sliderclock");
+    receive({ eventType: "propertiesChanged", name: "Clock", label: "", start: 0, end: 2, interval: 1, skew: 1 });
+    receive({ eventType: "valueChanged", value: 2 });
+    await new Promise(resolve => setTimeout(resolve, 0));
+
+    const [, , plainValue, plainEntry] = plainStepped.children;
+    plainValue.trigger("dblclick");
+    assert.equal(plainEntry.hidden, true);   // no typing without the plugin reading it
+
+    const [, , value, entry] = typedStepped.children;
+    value.trigger("dblclick");
+    assert.equal(entry.hidden, false);
+    assert.equal(entry.value, "8 kHz");
+    sent.length = 0;
+    entry.value = "5k";
+    entry.events.get("keydown")({ key: "Enter", preventDefault() {} });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(entry.hidden, true);
+    assert.equal(sent[1].value, 1);   // snapped to the middle step
+  } finally {
+    delete globalThis.document;
+    delete globalThis.window;
+  }
+});

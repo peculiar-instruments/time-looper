@@ -57,8 +57,9 @@ export function createRotaryControl(id, state, defaultNormalised, valueLabels = 
   let ready = false;
   let entryTicket = 0;   // which box (and which Enter in it) a reply from `parse` is for
   const stepCount = valueLabels.length > 1 ? valueLabels.length - 1 : 0;
-  // Stepped knobs (Clock) are set by dragging, not typing.
-  if (!stepCount) value.title = parse ? "Double-click to type a value, in these units or others (2.5 s, 40 ms, 800 Hz)" : "Double-click to enter a value";
+  // Stepped knobs take typing only where the plugin reads the text (Clock: a rate, landing on
+  // the nearest step unless Smooth is on).
+  if (!stepCount || parse) value.title = parse ? "Double-click to type a value, in these units or others (2.5 s, 40 ms, 800 Hz)" : "Double-click to enter a value";
   // Scale ticks round the knob: one per step for a short stepped list (Clock), else ten
   // divisions. The stylesheet draws them from this angle.
   dial.style.setProperty("--tick", `${270 / (stepCount && stepCount <= 12 ? stepCount : 10)}deg`);
@@ -181,7 +182,7 @@ export function createRotaryControl(id, state, defaultNormalised, valueLabels = 
   });
 
   function openEntry() {
-    if (stepCount) return; // stepped knobs: drag, arrows or double-click the knob
+    if (stepCount && !parse) return; // stepped knobs: drag, arrows or double-click the knob
     if (value.disabled || !entry.hidden) return;
     ++entryTicket;   // a reply still on its way from an earlier box doesn't count
     // Start from what the readout says, so the units are there to edit.
