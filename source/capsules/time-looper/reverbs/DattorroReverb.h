@@ -220,15 +220,20 @@ private:
         k.decayDiffusion1 = std::min (0.85f, 0.7f * diffusion);
         k.wobble = wobbleDepth * tickScale * smear * voicing.modDepth;
 
-        // Decay per half of the tank, for the 8-line's RT60 at this Time (times Decay).
+        // Decay gain for the 8-line's RT60 at this Time (times Decay). As in the paper it is
+        // applied twice in each half of the tank (after the damping, and into the other
+        // half), so each half loses decay^2: 60 dB in rt60 means decay = 10^(-1.5 halfTrip / rt60).
         const auto rt60 = static_cast<float> (decayTicksFor (timeSetting)) * voicing.decay;
         const auto halfTrip = 0.5f * roundTrip * tickScale * targetScale;
-        const auto decay = std::min (0.9995f, std::pow (10.0f, -3.0f * halfTrip / std::max (rt60, 1.0f)));
+        const auto decay = std::min (0.9995f, std::pow (10.0f, -1.5f * halfTrip / std::max (rt60, 1.0f)));
         k.decay = frozen ? 1.0f : decay;
         // The paper's second tank diffusion follows the decay.
         k.decayDiffusion2 = std::clamp (decay + 0.15f, 0.25f, 0.5f) * std::min (1.0f, diffusion);
-        // Damping: a plate is bright; Damping (brightness) darker or brighter from there.
-        k.damping = frozen ? 1.0f : std::clamp (1.0f - 0.3f / std::max (voicing.brightness, 0.05f), 0.05f, 1.0f);
+        // Damping: a one-pole low-pass in the tank, about 6 kHz at the top Clock step for a
+        // plate (bright), moved by brightness squared: about 1.5 kHz (darker x2) to the top
+        // of the band (brighter x2), so the knob is as strong as on the other reverbs.
+        const auto cutoff = 6000.0f / 62500.0f * voicing.brightness * voicing.brightness;
+        k.damping = frozen ? 1.0f : std::clamp (1.0f - std::exp (-6.2831853f * cutoff), 0.05f, 1.0f);
         // A longer decay piles up more energy: turn the output down to keep the level even.
         k.levelCompensation = std::pow (std::sqrt (1.0f - decay * decay) / 0.8f, 0.7f);
     }
