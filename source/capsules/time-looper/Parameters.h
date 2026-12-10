@@ -92,10 +92,8 @@ inline constexpr FloatParameter tuneReverbDecay { "proto_tune_rv_decay", "Decay"
 inline constexpr FloatParameter tuneReverbPreDelay { "proto_tune_rv_predelay", "Pre-delay", 0.0f, 100.0f, 50.0f, 1.0f, "%", 1 };
 inline constexpr FloatParameter tuneReverbDamping { "proto_tune_rv_damping", "Damping", 0.0f, 100.0f, 50.0f, 1.0f, "%", 1 };
 inline constexpr FloatParameter tuneReverbDiffusion { "proto_tune_rv_diffusion", "Diffusion", 0.0f, 100.0f, 50.0f, 1.0f, "%", 1 };
-inline constexpr FloatParameter tuneReverbModDepth { "proto_tune_rv_mod_depth", "Mod Depth", 0.0f, 100.0f, 50.0f, 1.0f, "%", 1 };
-inline constexpr FloatParameter tuneReverbModRate { "proto_tune_rv_mod_rate", "Mod Rate", 0.0f, 100.0f, 50.0f, 1.0f, "%", 1 };
 inline constexpr std::array floats { &mix, &wetTime, &wetModify, &loopLength, &loopModify, &loopFade, &tone, &levelBalance, &directLoop, &stereoWidth, &rampSpeed, &rampShape, &tuneFadeFloor,
-    &tuneReverbSize, &tuneReverbDecay, &tuneReverbPreDelay, &tuneReverbDamping, &tuneReverbDiffusion, &tuneReverbModDepth, &tuneReverbModRate };
+    &tuneReverbSize, &tuneReverbDecay, &tuneReverbPreDelay, &tuneReverbDamping, &tuneReverbDiffusion };
 #else
 inline constexpr std::array floats { &mix, &wetTime, &wetModify, &loopLength, &loopModify, &loopFade, &tone, &levelBalance, &directLoop, &stereoWidth, &rampSpeed, &rampShape };
 #endif

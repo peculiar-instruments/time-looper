@@ -474,7 +474,7 @@ input { user-select: text; -webkit-user-select: text; }
 #ramping.panel.options .toggle { width: 108px; }
 /* Listening build: the Reverb panel under Wet (issue #34). The window is 40 px taller to
    fit it (the loop window gives up the rest), so it still fits a laptop screen in Logic.
-   The two pickers stack in the first column, the seven voicing knobs follow. */
+   The two pickers stack in the first column, the five voicing knobs follow. */
 body.tuning-build { --design-h: 900px; }
 .tuning-build .faceplate { grid-template-rows: auto minmax(0, 1fr) auto auto auto auto; }
 .reverb-lab .controls {
@@ -500,7 +500,6 @@ body.tuning-build { --design-h: 900px; }
 }
 .reverb-lab .dial { width: 44px; height: 44px; margin: 4px 2px 2px; }
 .reverb-lab .control > label { font-size: 10px; letter-spacing: .06em; white-space: nowrap; }
-.reverb-lab .control[data-unsupported="true"] { opacity: .35; }
 
 /* Listening-build picker (Reverb A/B): a row of named buttons. */
 .selector-control { display: grid; gap: 6px; justify-items: center; align-content: start; }

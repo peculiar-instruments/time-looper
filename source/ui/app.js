@@ -28,7 +28,6 @@ const panels = {
   // Listening build (issue #34): the reverb slot's picker, type and voicing, under Wet.
   proto_tune_reverb: "reverb-lab", proto_tune_rv_type: "reverb-lab", proto_tune_rv_size: "reverb-lab", proto_tune_rv_decay: "reverb-lab",
   proto_tune_rv_predelay: "reverb-lab", proto_tune_rv_damping: "reverb-lab", proto_tune_rv_diffusion: "reverb-lab",
-  proto_tune_rv_mod_depth: "reverb-lab", proto_tune_rv_mod_rate: "reverb-lab",
 };
 
 // data-param lets the stylesheet size or position one control (the big Clock knob)
@@ -58,8 +57,7 @@ const placeButton = (id, element) => {
 const describe = getNativeFunction("describeParameter");
 const described = ["proto_clock", "proto_wet_time", "proto_wet_modify", "proto_loop_length", "proto_loop_modify", "proto_loop_fade", "proto_tune_fade_floor",
   "proto_tone", "proto_level_balance", "proto_direct_loop", "proto_ramp_speed", "proto_ramp_shape",
-  "proto_tune_rv_size", "proto_tune_rv_decay", "proto_tune_rv_predelay", "proto_tune_rv_damping", "proto_tune_rv_diffusion",
-  "proto_tune_rv_mod_depth", "proto_tune_rv_mod_rate"];
+  "proto_tune_rv_size", "proto_tune_rv_decay", "proto_tune_rv_predelay", "proto_tune_rv_damping", "proto_tune_rv_diffusion"];
 const dependsOn = ["proto_clock", "proto_wet_mode", "proto_loop_mode", "proto_tune_fade_floor", "proto_tune_reverb", "proto_tune_rv_type", "proto_tune_rv_decay"].filter(id =>
   (window.__JUCE__.initialisationData.rotaryParameters ?? []).some(p => p.id === id));
 const describedControls = [];
@@ -185,19 +183,19 @@ if (data.inputMeter && document.querySelector('[data-param="input_trim"]')) {
   if (document.querySelector("#tuning, #reverb-lab")) document.body.classList.add("tuning-build");
 }
 
-// Reset: the seven voicing knobs back to the middle, where each leaves the reverb type as it
+// Reset: the five voicing knobs back to the middle, where each leaves the reverb type as it
 // is, so after changing Type you hear that type's own settings. One gesture per knob, so the
 // host records it and undo brings the knobs back.
 {
   const knobs = ["proto_tune_rv_size", "proto_tune_rv_decay", "proto_tune_rv_predelay", "proto_tune_rv_damping",
-    "proto_tune_rv_diffusion", "proto_tune_rv_mod_depth", "proto_tune_rv_mod_rate"].filter(id => rotaries.has(id));
+    "proto_tune_rv_diffusion"].filter(id => rotaries.has(id));
   const panel = document.querySelector("#reverb-lab .controls");
   if (panel && knobs.length) {
     const reset = document.createElement("button");
     reset.type = "button";
     reset.className = "selector-option reverb-reset";
     reset.textContent = "Reset knobs";
-    reset.title = "Set the seven knobs back to the middle: this Type's own settings";
+    reset.title = "Set the five knobs back to the middle: this Type's own settings";
     // Lit while held, like a footswitch; the knobs jump back as it goes down.
     const release = () => { reset.dataset.pressed = "false"; };
     reset.addEventListener("pointerdown", event => {
@@ -222,32 +220,6 @@ if (data.inputMeter && document.querySelector('[data-param="input_trim"]')) {
       refreshDescribed();
     };
     panel.append(reset);
-  }
-}
-
-// A reverb without modulation (data.reverbsWithoutModulation) greys out Mod Depth and Mod Rate.
-{
-  const without = [].concat(data.reverbsWithoutModulation ?? []);
-  const reverb = rotaryIds => (data.rotaryParameters ?? []).find(p => p.id === rotaryIds);
-  const picker = reverb("proto_tune_reverb");
-  if (picker) {
-    const state = getSliderState("proto_tune_reverb");
-    const labels = picker.valueLabels ?? [];
-    const show = () => {
-      const name = labels[Math.round(state.getNormalisedValue() * Math.max(1, labels.length - 1))];
-      const off = without.includes(name);
-      for (const id of ["proto_tune_rv_mod_depth", "proto_tune_rv_mod_rate"]) {
-        const control = document.querySelector(`[data-param="${id}"]`);
-        if (control) {
-          control.dataset.unsupported = off ? "true" : "false";
-          control.title = off ? `The ${name} reverb has no modulation` : "";
-        }
-      }
-    };
-    state.valueChangedEvent.addListener(show);
-    const setNormalisedValue = state.setNormalisedValue.bind(state);
-    state.setNormalisedValue = value => { setNormalisedValue(value); show(); };
-    show();
   }
 }
 

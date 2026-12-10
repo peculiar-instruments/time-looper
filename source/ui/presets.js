@@ -1,7 +1,7 @@
 import { getNativeFunction } from "./index.js";
 
 // Reverb presets (listening build, issue #34), in the Tuning panel. A preset holds the
-// reverb, its type and the seven voicing knobs, saved as a file on this computer by the
+// reverb, its type and the five voicing knobs, saved as a file on this computer by the
 // plugin (so Logic, Ableton, AU and VST3 all see the same ones).
 //
 // - pick one from the menu, then Load (reverb, type and knobs) or Onto current

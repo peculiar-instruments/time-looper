@@ -150,13 +150,6 @@ PluginEditor::PluginEditor (PluginProcessor& owner)
         }
     }
 
-#if TIMELOOPER_TUNING
-    // Reverbs in the slot with no modulation: the Reverb panel greys out Mod Depth and Rate.
-    for (std::size_t i = 0; i < timelooper::ReverbSlot::count; ++i)
-        if (! timelooper::ReverbSlot::supports[i].modulation)
-            options = options.withInitialisationData ("reverbsWithoutModulation", juce::String (timelooper::ReverbSlot::names[i]));
-#endif
-
     browser = std::make_unique<juce::WebBrowserComponent> (options);
     addAndMakeVisible (*browser);
 

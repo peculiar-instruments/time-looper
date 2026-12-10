@@ -7,7 +7,7 @@
 #include <cstddef>
 
 // Reverb types and voicing knobs for the listening build (issue #34). A type is a starting
-// voicing (SlotVoicing) for whichever reverb is loaded; the seven knobs move it from there,
+// voicing (SlotVoicing) for whichever reverb is loaded; the five knobs move it from there,
 // each at its middle (0.5) leaving the type as it is. Ticks are at the top Clock step
 // (62.5 a millisecond), so like every time in the engine they stretch as Clock drops.
 namespace timelooper::reverbtype
@@ -62,22 +62,21 @@ inline SlotVoicing preset (std::size_t type) noexcept
     return v;
 }
 
-// The seven knobs, 0..1, 0.5 = as the type sets it.
+// The five knobs, 0..1, 0.5 = as the type sets it. Modulation has no knobs: each reverb
+// keeps its own drift (grown by Modify), at the depth and rate the type sets.
 struct Knobs
 {
-    float size = 0.5f, decay = 0.5f, preDelay = 0.5f, damping = 0.5f, diffusion = 0.5f, modDepth = 0.5f, modRate = 0.5f;
+    float size = 0.5f, decay = 0.5f, preDelay = 0.5f, damping = 0.5f, diffusion = 0.5f;
 };
 
 inline constexpr float maximumPreDelayTicks = 6250.0f;   // 100 ms at the top step
 
-// Size and Decay: x0.5 to x2. Damping: brighter x2 down to darker x2. Diffusion and Mod
-// Depth: x0 to x2. Mod Rate: x0.25 to x4. Pre-delay: from none, through the type's own, to
-// 100 ms.
+// Size and Decay: x0.5 to x2. Damping: brighter x2 down to darker x2. Diffusion: x0 to
+// x2. Pre-delay: from none, through the type's own, to 100 ms.
 inline float sizeFactor (float k) noexcept { return std::exp2 (2.0f * k - 1.0f); }
 inline float decayFactor (float k) noexcept { return std::exp2 (2.0f * k - 1.0f); }
 inline float brightnessFactor (float k) noexcept { return std::exp2 (1.0f - 2.0f * k); }
 inline float amountFactor (float k) noexcept { return 2.0f * k; }
-inline float rateFactor (float k) noexcept { return std::exp2 (4.0f * k - 2.0f); }
 inline float preDelayTicks (float typeTicks, float k) noexcept
 {
     return k < 0.5f ? typeTicks * 2.0f * k : typeTicks + (2.0f * k - 1.0f) * (maximumPreDelayTicks - typeTicks);
@@ -90,8 +89,6 @@ inline SlotVoicing voicing (std::size_t type, const Knobs& k) noexcept
     v.reverb.decay *= decayFactor (k.decay);
     v.reverb.brightness *= brightnessFactor (k.damping);
     v.reverb.diffusion *= amountFactor (k.diffusion);
-    v.reverb.modDepth *= amountFactor (k.modDepth);
-    v.reverb.modRate *= rateFactor (k.modRate);
     v.preDelayTicks = preDelayTicks (v.preDelayTicks, k.preDelay);
     // Reflections follow the room's size.
     v.earlySpanTicks *= sizeFactor (k.size);

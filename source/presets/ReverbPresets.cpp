@@ -8,20 +8,19 @@ constexpr int formatVersion = 1;
 
 namespace param = timelooper::param;
 
-// The seven knobs, by the key each has in a preset file.
+// The knobs, by the key each has in a preset file. (Older files may also have modDepth and
+// modRate, from before those knobs were removed: ignored.)
 struct Knob
 {
     const char* key;
     const params::FloatParameter& parameter;
 };
-const std::array<Knob, 7> knobs { {
+const std::array<Knob, 5> knobs { {
     { "size", param::tuneReverbSize },
     { "decay", param::tuneReverbDecay },
     { "preDelay", param::tuneReverbPreDelay },
     { "damping", param::tuneReverbDamping },
     { "diffusion", param::tuneReverbDiffusion },
-    { "modDepth", param::tuneReverbModDepth },
-    { "modRate", param::tuneReverbModRate },
 } };
 
 juce::String label (const params::SteppedParameter& p, float value)

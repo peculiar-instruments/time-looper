@@ -165,8 +165,7 @@ public:
         settings.reverbAlgorithm = static_cast<std::size_t> (std::max (0, index (param::tuneReverb)));
         settings.reverbType = static_cast<std::size_t> (std::clamp (index (param::tuneReverbType), 0, static_cast<int> (reverbtype::count) - 1));
         settings.reverbKnobs = { get (param::tuneReverbSize) / 100.0f, get (param::tuneReverbDecay) / 100.0f, get (param::tuneReverbPreDelay) / 100.0f,
-                                 get (param::tuneReverbDamping) / 100.0f, get (param::tuneReverbDiffusion) / 100.0f, get (param::tuneReverbModDepth) / 100.0f,
-                                 get (param::tuneReverbModRate) / 100.0f };
+                                 get (param::tuneReverbDamping) / 100.0f, get (param::tuneReverbDiffusion) / 100.0f };
         settings.reverbVoicing = reverbtype::voicing (settings.reverbType, settings.reverbKnobs);
 #endif
         settings.loopLength = get (param::loopLength) / 100.0f;

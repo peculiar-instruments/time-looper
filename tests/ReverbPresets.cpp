@@ -44,7 +44,7 @@ TEST_CASE ("A reverb preset saves the reverb, type and knobs, and loads them bac
     set (processor, param::tuneReverb.id, 1.0f);       // 4-line
     set (processor, param::tuneReverbType.id, 6.0f);   // Shimmer
     set (processor, param::tuneReverbSize.id, 70.0f);
-    set (processor, param::tuneReverbModRate.id, 20.0f);
+    set (processor, param::tuneReverbDiffusion.id, 20.0f);
     REQUIRE (ok (processor.reverbPresetSave ("Shimmer WIP")));
     REQUIRE (folder.path.getChildFile ("Shimmer WIP.json").existsAsFile());
 
@@ -57,12 +57,12 @@ TEST_CASE ("A reverb preset saves the reverb, type and knobs, and loads them bac
     set (processor, param::tuneReverb.id, 0.0f);
     set (processor, param::tuneReverbType.id, 1.0f);
     set (processor, param::tuneReverbSize.id, 10.0f);
-    set (processor, param::tuneReverbModRate.id, 90.0f);
+    set (processor, param::tuneReverbDiffusion.id, 90.0f);
     REQUIRE (ok (processor.reverbPresetLoad ("Shimmer WIP", true)));
     CHECK (get (processor, param::tuneReverb.id) == 1.0f);
     CHECK (get (processor, param::tuneReverbType.id) == 6.0f);
     CHECK (std::abs (get (processor, param::tuneReverbSize.id) - 70.0f) < 0.05f);
-    CHECK (std::abs (get (processor, param::tuneReverbModRate.id) - 20.0f) < 0.05f);
+    CHECK (std::abs (get (processor, param::tuneReverbDiffusion.id) - 20.0f) < 0.05f);
 
     const auto list = processor.reverbPresetList();
     REQUIRE (list.size() == 1);

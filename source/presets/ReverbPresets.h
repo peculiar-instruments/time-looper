@@ -3,7 +3,7 @@
 #include <functional>
 #include <juce_core/juce_core.h>
 
-// Reverb presets for the listening build (issue #34): the reverb, its type and the seven
+// Reverb presets for the listening build (issue #34): the reverb, its type and the five
 // voicing knobs, saved as small JSON files in a folder on this computer. The plugin reads
 // and writes them itself, so every host (Logic, Ableton, AU or VST3) shares the same ones,
 // and a file can be sent to someone else or committed to the repo.

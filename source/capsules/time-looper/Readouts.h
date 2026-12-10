@@ -188,10 +188,6 @@ inline std::string describe (std::string_view id, const Settings& s, double tick
         }
         if (id == param::tuneReverbDiffusion.id)
             return times (reverbtype::amountFactor (k.diffusion));
-        if (id == param::tuneReverbModDepth.id)
-            return times (reverbtype::amountFactor (k.modDepth));
-        if (id == param::tuneReverbModRate.id)
-            return times (reverbtype::rateFactor (k.modRate));
     }
 #endif
     if (id == param::loopModify.id)
