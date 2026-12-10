@@ -39,7 +39,7 @@ v1 matches the reference pedal's behaviour, described from its public user manua
 
 ## Loop channel
 
-- [ ] **Always listening** (pp. 28-29): while the looper is off it keeps capturing the wet output; turning it on plays what just happened.
+- [ ] **Always listening** (pp. 28-29): while the looper is off it keeps capturing the input plus the wet output; turning it on plays what just happened.
 - [ ] States: capturing, playing, overdubbing. Overdub records the **dry** input only (pp. 29, 31). Loop on, overdub and clear are automatable parameters (rule 11).
 - [ ] Loop length comes from Clock: a fixed clock-sample window (about 64,000 clock samples, so ~1 s at 64 kHz to ~32 s at 2 kHz; inferred in #8). Length option: half or full (p. 17).
 - [ ] No clicks at loop boundaries or grain wraps (crossfade).
