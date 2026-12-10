@@ -315,6 +315,25 @@ test("rotary entry takes the readout's own units when the plugin can read them",
     assert.equal(entry.hidden, true);
     assert.ok(Math.abs(sent[1].value - 40) < 0.000001);
     assert.deepEqual(typed, ["banana", "2.5 s", "40 %"]);
+    sent.length = 0;
+
+    // A slow reply for a box that was closed and opened again doesn't apply to the new box.
+    let answer;
+    const slow = createRotaryControl("time", getSliderState("time"), 0.5, [], () => Promise.resolve("~1.20 s"), undefined,
+      () => new Promise(resolve => { answer = resolve; }));
+    const [, , slowValue, slowEntry] = slow.children;
+    receive({ eventType: "valueChanged", value: 50 });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    sent.length = 0;
+    slowValue.trigger("dblclick");
+    slowEntry.value = "3 s";
+    slowEntry.events.get("keydown")({ key: "Enter", preventDefault() {} });
+    slowEntry.events.get("keydown")({ key: "Escape", preventDefault() {} });
+    slowValue.trigger("dblclick");
+    answer(0.75);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(slowEntry.hidden, false);
+    assert.equal(sent.length, 0);
   } finally {
     delete globalThis.document;
     delete globalThis.window;

@@ -155,3 +155,84 @@ TEST_CASE ("Typed values: the reverb knobs take metres, seconds, ms, kHz and %",
     }
 }
 #endif
+
+TEST_CASE ("Typed values: Enter on the text as it was leaves the knob where it is", "[typed]")
+{
+    Plugin p;
+    // 30% of the way from Triangle to Square: a readout that covers most of that stretch.
+    p.parameter (param::rampShape.id).setValueNotifyingHost (0.075f);
+    const auto before = p.position (param::rampShape.id);
+    const auto shown = p.processor.describeParameter (param::rampShape.id);
+    CHECK (shown == "Triangle > Square");
+    CHECK (p.type (param::rampShape.id, shown.toRawUTF8()) == "Triangle > Square");
+    CHECK (p.position (param::rampShape.id) == Catch::Approx (before));
+
+    p.set (param::wetMode.id, 1.0f);
+    p.set (param::wetModify.id, 42.3f);
+    const auto at = p.position (param::wetModify.id);
+    p.type (param::wetModify.id, "FB 42%");
+    CHECK (p.position (param::wetModify.id) == Catch::Approx (at));
+}
+
+TEST_CASE ("Typed values: the nearest value wins, on one scale above and below zero", "[typed]")
+{
+    // Only 0 st and 3 st on offer: 1.2 is nearer 0.
+    const auto twoValues = [] (float position) { return std::string (position < 0.5f ? "0 st" : "3 st"); };
+    const auto at = typed::positionFor ("1.2 st", twoValues, 0.9f);
+    REQUIRE (at);
+    CHECK (*at < 0.5f);
+    const auto atBare = typed::positionFor ("1.2", twoValues, 0.9f);
+    REQUIRE (atBare);
+    CHECK (*atBare < 0.5f);
+}
+
+TEST_CASE ("Typed values: a number finds a named value", "[typed]")
+{
+    Plugin p;
+    p.set (param::levelBalance.id, 20.0f);
+    CHECK (p.type (param::levelBalance.id, "0 dB") == "Even");
+    p.set (param::directLoop.id, 50.0f);
+    CHECK (p.type (param::directLoop.id, "0 dB") == "Unity");
+    p.set (param::wetMode.id, 1.0f);
+    CHECK (p.type (param::wetModify.id, "100%") == "FB hold");
+    CHECK (p.type (param::wetModify.id, "FB 100") == "FB hold");
+    p.set (param::loopFade.id, 50.0f);
+    CHECK (p.type (param::loopFade.id, "0 dB/pass") == "No fade");
+#if TIMELOOPER_TUNING
+    p.set (param::wetMode.id, 0.0f);
+    p.set (param::tuneReverbPreDelay.id, 80.0f);
+    CHECK (p.type (param::tuneReverbPreDelay.id, "0 ms") == "None");
+    p.set (param::tuneReverbPreDelay.id, 80.0f);
+    CHECK (p.type (param::tuneReverbPreDelay.id, "0") == "None");
+    CHECK (p.position (param::tuneReverbPreDelay.id) == Catch::Approx (0.0));
+#endif
+}
+
+TEST_CASE ("Typed values: numbers are plain decimals, with a point or a comma", "[typed]")
+{
+    CHECK (typed::read ("2,5 s").number == Catch::Approx (2.5));
+    CHECK (typed::read ("2,5 s").unit == "s");
+    CHECK (typed::read ("-.5").number == Catch::Approx (-0.5));
+    CHECK (typed::read ("3.").number == Catch::Approx (3.0));
+    const auto hex = typed::read ("0x1a");
+    CHECK (hex.number == Catch::Approx (0.0));
+    CHECK (hex.unit == "x1a");
+    const auto exponent = typed::read ("1e3");
+    CHECK (exponent.number == Catch::Approx (1.0));
+    CHECK (exponent.unit == "e3");
+    CHECK (! typed::read ("-").hasNumber);
+    CHECK (! typed::read (".").hasNumber);
+    CHECK (! typed::read (",").hasNumber);
+
+    Plugin p;
+    p.set (param::wetMode.id, 1.0f);
+    p.set (param::clock.id, 10.0f);
+    CHECK (amount (p.type (param::wetTime.id, "0,5 s")) == Catch::Approx (0.5).epsilon (0.01));
+}
+
+TEST_CASE ("Typed values: a word said twice still matches", "[typed]")
+{
+    Plugin p;
+    p.set (param::loopMode.id, 1.0f);
+    CHECK (p.type (param::loopModify.id, "tape tape rev 2x") == "Tape Rev 2x");
+}

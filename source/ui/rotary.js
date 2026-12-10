@@ -55,6 +55,7 @@ export function createRotaryControl(id, state, defaultNormalised, valueLabels = 
   control.append(dial, name, value, entry);
 
   let ready = false;
+  let entryTicket = 0;   // which box (and which Enter in it) a reply from `parse` is for
   const stepCount = valueLabels.length > 1 ? valueLabels.length - 1 : 0;
   // Stepped knobs (Clock) are set by dragging, not typing.
   if (!stepCount) value.title = parse ? "Double-click to type a value, in these units or others (2.5 s, 40 ms, 800 Hz)" : "Double-click to enter a value";
@@ -182,6 +183,7 @@ export function createRotaryControl(id, state, defaultNormalised, valueLabels = 
   function openEntry() {
     if (stepCount) return; // stepped knobs: drag, arrows or double-click the knob
     if (value.disabled || !entry.hidden) return;
+    ++entryTicket;   // a reply still on its way from an earlier box doesn't count
     // Start from what the readout says, so the units are there to edit.
     entry.value = parse && value.textContent ? value.textContent.replace(/^~/, "") : String(state.getScaledValue());
     entry.removeAttribute("aria-invalid");
@@ -193,6 +195,7 @@ export function createRotaryControl(id, state, defaultNormalised, valueLabels = 
 
   function closeEntry(restoreFocus) {
     if (entry.hidden) return;
+    ++entryTicket;
     value.hidden = false;
     entry.hidden = true;
     if (restoreFocus) value.focus();
@@ -205,7 +208,6 @@ export function createRotaryControl(id, state, defaultNormalised, valueLabels = 
   });
   entry.addEventListener("blur", () => closeEntry(false));
   entry.addEventListener("input", () => entry.removeAttribute("aria-invalid"));
-  let entryTicket = 0;
   entry.addEventListener("keydown", async event => {
     if (event.key === "Escape") {
       event.preventDefault();
