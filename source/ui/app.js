@@ -180,7 +180,19 @@ if (data.inputMeter && document.querySelector('[data-param="input_trim"]')) {
     reset.className = "selector-option reverb-reset";
     reset.textContent = "Reset knobs";
     reset.title = "Set the seven knobs back to the middle: this Type's own settings";
-    reset.addEventListener("click", () => {
+    // Lit while held, like a footswitch; the knobs jump back as it goes down.
+    const release = () => { reset.dataset.pressed = "false"; };
+    reset.addEventListener("pointerdown", event => {
+      if (event.button !== 0 || event.ctrlKey) return;
+      reset.dataset.pressed = "true";
+      resetKnobs();
+    });
+    reset.addEventListener("pointerup", release);
+    reset.addEventListener("pointerleave", release);
+    reset.addEventListener("pointercancel", release);
+    // Keyboard: Space or Enter.
+    reset.addEventListener("click", event => { if (event.detail === 0) resetKnobs(); });
+    const resetKnobs = () => {
       for (const id of knobs) {
         const { control, defaultNormalised } = rotaries.get(id);
         const state = getSliderState(id);
@@ -190,7 +202,7 @@ if (data.inputMeter && document.querySelector('[data-param="input_trim"]')) {
         control.refresh();
       }
       refreshDescribed();
-    });
+    };
     panel.append(reset);
   }
 }
