@@ -90,10 +90,12 @@ inline constexpr SteppedParameter tuneReverbType { "proto_tune_rv_type", "Type",
 inline constexpr FloatParameter tuneReverbSize { "proto_tune_rv_size", "Size", 0.0f, 100.0f, 50.0f, 1.0f, "%", 1 };
 inline constexpr FloatParameter tuneReverbDecay { "proto_tune_rv_decay", "Decay", 0.0f, 100.0f, 50.0f, 1.0f, "%", 1 };
 inline constexpr FloatParameter tuneReverbPreDelay { "proto_tune_rv_predelay", "Pre-delay", 0.0f, 100.0f, 50.0f, 1.0f, "%", 1 };
-inline constexpr FloatParameter tuneReverbDamping { "proto_tune_rv_damping", "Damping", 0.0f, 100.0f, 50.0f, 1.0f, "%", 1 };
+// Hi Cut (Tail): a high cut inside the reverb's loop, so highs fade faster as the tail
+// goes on. Clockwise is brighter (the cut moves up). Was Damping (darker clockwise).
+inline constexpr FloatParameter tuneReverbHighCut { "proto_tune_rv_high_cut", "Hi Cut (Tail)", 0.0f, 100.0f, 50.0f, 1.0f, "%", 1 };
 inline constexpr FloatParameter tuneReverbDiffusion { "proto_tune_rv_diffusion", "Diffusion", 0.0f, 100.0f, 50.0f, 1.0f, "%", 1 };
 inline constexpr std::array floats { &mix, &wetTime, &wetModify, &loopLength, &loopModify, &loopFade, &tone, &levelBalance, &directLoop, &stereoWidth, &rampSpeed, &rampShape, &tuneFadeFloor,
-    &tuneReverbSize, &tuneReverbDecay, &tuneReverbPreDelay, &tuneReverbDamping, &tuneReverbDiffusion };
+    &tuneReverbSize, &tuneReverbDecay, &tuneReverbPreDelay, &tuneReverbHighCut, &tuneReverbDiffusion };
 #else
 inline constexpr std::array floats { &mix, &wetTime, &wetModify, &loopLength, &loopModify, &loopFade, &tone, &levelBalance, &directLoop, &stereoWidth, &rampSpeed, &rampShape };
 #endif

@@ -27,7 +27,7 @@ const panels = {
   proto_tune_fade_floor: "tuning",
   // Listening build (issue #34): the reverb slot's picker, type and voicing, under Wet.
   proto_tune_reverb: "reverb-lab", proto_tune_rv_type: "reverb-lab", proto_tune_rv_size: "reverb-lab", proto_tune_rv_decay: "reverb-lab",
-  proto_tune_rv_predelay: "reverb-lab", proto_tune_rv_damping: "reverb-lab", proto_tune_rv_diffusion: "reverb-lab",
+  proto_tune_rv_predelay: "reverb-lab", proto_tune_rv_high_cut: "reverb-lab", proto_tune_rv_diffusion: "reverb-lab",
 };
 
 // data-param lets the stylesheet size or position one control (the big Clock knob)
@@ -57,7 +57,7 @@ const placeButton = (id, element) => {
 const describe = getNativeFunction("describeParameter");
 const described = ["proto_clock", "proto_wet_time", "proto_wet_modify", "proto_loop_length", "proto_loop_modify", "proto_loop_fade", "proto_tune_fade_floor",
   "proto_tone", "proto_level_balance", "proto_direct_loop", "proto_ramp_speed", "proto_ramp_shape",
-  "proto_tune_rv_size", "proto_tune_rv_decay", "proto_tune_rv_predelay", "proto_tune_rv_damping", "proto_tune_rv_diffusion"];
+  "proto_tune_rv_size", "proto_tune_rv_decay", "proto_tune_rv_predelay", "proto_tune_rv_high_cut", "proto_tune_rv_diffusion"];
 const dependsOn = ["proto_clock", "proto_wet_mode", "proto_wet_time", "proto_loop_mode", "proto_tune_fade_floor", "proto_tune_reverb", "proto_tune_rv_type",
   "proto_tune_rv_size", "proto_tune_rv_decay"].filter(id =>
   (window.__JUCE__.initialisationData.rotaryParameters ?? []).some(p => p.id === id));
@@ -184,11 +184,17 @@ if (data.inputMeter && document.querySelector('[data-param="input_trim"]')) {
   if (document.querySelector("#tuning, #reverb-lab")) document.body.classList.add("tuning-build");
 }
 
+// Hi Cut (Tail) works inside the reverb's loop, not on its output: say so on hover.
+{
+  const highCut = document.querySelector('[data-param="proto_tune_rv_high_cut"]');
+  if (highCut) highCut.title = "Highs above this frequency fade faster in the tail. Clockwise: brighter.";
+}
+
 // Reset: the five voicing knobs back to the middle, where each leaves the reverb type as it
 // is, so after changing Type you hear that type's own settings. One gesture per knob, so the
 // host records it and undo brings the knobs back.
 {
-  const knobs = ["proto_tune_rv_size", "proto_tune_rv_decay", "proto_tune_rv_predelay", "proto_tune_rv_damping",
+  const knobs = ["proto_tune_rv_size", "proto_tune_rv_decay", "proto_tune_rv_predelay", "proto_tune_rv_high_cut",
     "proto_tune_rv_diffusion"].filter(id => rotaries.has(id));
   const panel = document.querySelector("#reverb-lab .controls");
   if (panel && knobs.length) {

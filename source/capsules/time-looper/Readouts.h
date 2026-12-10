@@ -182,8 +182,9 @@ inline std::string describe (std::string_view id, const Settings& s, double tick
             return seconds (ReverbSlot::decayTicksFor (s.reverbAlgorithm, s.wetTime) * static_cast<double> (v.decay), tickHz);
         if (id == param::tuneReverbPreDelay.id)
             return s.reverbVoicing.preDelayTicks < 0.5f ? std::string ("None") : seconds (static_cast<double> (s.reverbVoicing.preDelayTicks), tickHz);
-        // Damping: the frequency above which the tail dies away faster (lower = darker).
-        if (id == param::tuneReverbDamping.id)
+        // Hi Cut (Tail): the frequency above which the tail dies away faster (higher =
+        // brighter, clockwise); "Off" where nothing is cut.
+        if (id == param::tuneReverbHighCut.id)
         {
             const auto hz = ReverbSlot::dampingCyclesFor (s.reverbAlgorithm, s.wetTime, v) * tickHz;
             if (hz <= 0.0 || hz >= 0.45 * tickHz)

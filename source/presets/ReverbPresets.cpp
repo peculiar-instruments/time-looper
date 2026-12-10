@@ -8,8 +8,7 @@ constexpr int formatVersion = 1;
 
 namespace param = timelooper::param;
 
-// The knobs, by the key each has in a preset file. (Older files may also have modDepth and
-// modRate, from before those knobs were removed: ignored.)
+// The knobs, by the key each has in a preset file.
 struct Knob
 {
     const char* key;
@@ -19,7 +18,7 @@ const std::array<Knob, 5> knobs { {
     { "size", param::tuneReverbSize },
     { "decay", param::tuneReverbDecay },
     { "preDelay", param::tuneReverbPreDelay },
-    { "damping", param::tuneReverbDamping },
+    { "highCut", param::tuneReverbHighCut },
     { "diffusion", param::tuneReverbDiffusion },
 } };
 
@@ -138,7 +137,7 @@ ReverbPresets::Result ReverbPresets::load (const juce::String& name, bool withRe
     else if (type.isNotEmpty())
         note += " (no \"" + type + "\" type in this build: kept " + label (param::tuneReverbType, access.get (param::tuneReverbType.id)) + ")";
 
-    // A knob the file doesn't have (an older preset) goes to the middle: the type's own.
+    // A knob the file doesn't have goes to the middle: the type's own.
     const auto values = preset["knobs"];
     for (const auto& knob : knobs)
     {

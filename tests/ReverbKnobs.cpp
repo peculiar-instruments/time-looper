@@ -92,7 +92,7 @@ Measure measure (std::size_t algorithm, std::size_t type, const reverbtype::Knob
 
 TEST_CASE ("Print what each reverb knob changes", "[.knob-print]")
 {
-    const char* knobNames[] = { "size", "decay", "preDelay", "damping", "diffusion" };
+    const char* knobNames[] = { "size", "decay", "preDelay", "highCut", "diffusion" };
     for (std::size_t a = 0; a < ReverbSlot::count; ++a)
     {
         const auto base = measure (a, 3, {});
@@ -101,7 +101,7 @@ TEST_CASE ("Print what each reverb knob changes", "[.knob-print]")
             for (const auto value : { 0.0f, 1.0f })
             {
                 reverbtype::Knobs k;
-                float* fields[] = { &k.size, &k.decay, &k.preDelay, &k.damping, &k.diffusion };
+                float* fields[] = { &k.size, &k.decay, &k.preDelay, &k.highCut, &k.diffusion };
                 *fields[knob] = value;
                 const auto m = measure (a, 3, k);
                 printf ("   %-9s %.0f: t30 %.0f onset %.0f bright %.4f crest %.2f centroid %.0f\n", knobNames[knob], value, m.t30, m.onset, m.brightness, m.crest, m.centroid);
@@ -130,8 +130,8 @@ TEST_CASE ("Every voicing knob audibly changes every reverb", "[reverb-slot][kno
         CHECK (with (&reverbtype::Knobs::decay, 1.0f).t30 > 3.0 * with (&reverbtype::Knobs::decay, 0.0f).t30);
         // Pre-delay: the reverb starts at least 60 ms later (at the top Clock step).
         CHECK (with (&reverbtype::Knobs::preDelay, 1.0f).onset - with (&reverbtype::Knobs::preDelay, 0.0f).onset > 3750.0);
-        // Damping: the tail at least three times less bright from min to max.
-        CHECK (with (&reverbtype::Knobs::damping, 0.0f).brightness > 3.0 * with (&reverbtype::Knobs::damping, 1.0f).brightness);
+        // Hi Cut (Tail): the tail at least three times brighter from min to max.
+        CHECK (with (&reverbtype::Knobs::highCut, 1.0f).brightness > 3.0 * with (&reverbtype::Knobs::highCut, 0.0f).brightness);
         // Size: a bigger room, its energy arriving later.
         CHECK (with (&reverbtype::Knobs::size, 1.0f).centroid > 1.25 * with (&reverbtype::Knobs::size, 0.0f).centroid);
         // Diffusion: a smoother onset (lower peak against its level).
@@ -157,7 +157,7 @@ TEST_CASE ("Print the reverb knob readouts", "[.readout-print]")
 {
     namespace param = timelooper::param;
     PluginProcessor processor;
-    const std::array knobs { &param::tuneReverbSize, &param::tuneReverbDecay, &param::tuneReverbPreDelay, &param::tuneReverbDamping, &param::tuneReverbDiffusion };
+    const std::array knobs { &param::tuneReverbSize, &param::tuneReverbDecay, &param::tuneReverbPreDelay, &param::tuneReverbHighCut, &param::tuneReverbDiffusion };
     for (int a = 0; a < 4; ++a)
         for (const auto type : { 3, 1, 4 })
         {
@@ -190,7 +190,7 @@ TEST_CASE ("Reverb knob readouts are in real units and move the right way", "[re
         setParameter (processor, knob.id, 50.0f);
         return text;
     };
-    // The number at the front, in Hz for Damping.
+    // The number at the front, in Hz for Hi Cut.
     const auto number = [] (const juce::String& text) {
         return text.getDoubleValue() * (text.endsWith ("kHz") ? 1000.0 : 1.0);
     };
@@ -208,10 +208,10 @@ TEST_CASE ("Reverb knob readouts are in real units and move the right way", "[re
         // Pre-delay: None to 100 ms.
         CHECK (read (param::tuneReverbPreDelay, 0.0f) == "None");
         CHECK (read (param::tuneReverbPreDelay, 100.0f) == "100 ms");
-        // Damping in kHz, lower (darker) clockwise.
-        const auto middle = read (param::tuneReverbDamping, 50.0f), most = read (param::tuneReverbDamping, 100.0f);
+        // Hi Cut (Tail) in kHz, higher (brighter) clockwise.
+        const auto least = read (param::tuneReverbHighCut, 0.0f), middle = read (param::tuneReverbHighCut, 50.0f);
         CHECK (middle.endsWith ("Hz"));
-        CHECK (number (most) < 0.5 * number (middle));
+        CHECK (number (middle) > 2.0 * number (least));
         // Diffusion 0% to 100%.
         CHECK (read (param::tuneReverbDiffusion, 0.0f) == "0%");
         CHECK (read (param::tuneReverbDiffusion, 100.0f) == "100%");

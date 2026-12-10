@@ -66,16 +66,16 @@ inline SlotVoicing preset (std::size_t type) noexcept
 // keeps its own drift (grown by Modify), at the depth and rate the type sets.
 struct Knobs
 {
-    float size = 0.5f, decay = 0.5f, preDelay = 0.5f, damping = 0.5f, diffusion = 0.5f;
+    float size = 0.5f, decay = 0.5f, preDelay = 0.5f, highCut = 0.5f, diffusion = 0.5f;
 };
 
 inline constexpr float maximumPreDelayTicks = 6250.0f;   // 100 ms at the top step
 
-// Size and Decay: x0.5 to x2. Damping: brighter x2 down to darker x2. Diffusion: x0 to
+// Size and Decay: x0.5 to x2. Hi Cut (Tail): darker x2 up to brighter x2. Diffusion: x0 to
 // x2. Pre-delay: from none, through the type's own, to 100 ms.
 inline float sizeFactor (float k) noexcept { return std::exp2 (2.0f * k - 1.0f); }
 inline float decayFactor (float k) noexcept { return std::exp2 (2.0f * k - 1.0f); }
-inline float brightnessFactor (float k) noexcept { return std::exp2 (1.0f - 2.0f * k); }
+inline float brightnessFactor (float k) noexcept { return std::exp2 (2.0f * k - 1.0f); }
 inline float amountFactor (float k) noexcept { return 2.0f * k; }
 inline float preDelayTicks (float typeTicks, float k) noexcept
 {
@@ -87,7 +87,7 @@ inline SlotVoicing voicing (std::size_t type, const Knobs& k) noexcept
     auto v = preset (type);
     v.reverb.size *= sizeFactor (k.size);
     v.reverb.decay *= decayFactor (k.decay);
-    v.reverb.brightness *= brightnessFactor (k.damping);
+    v.reverb.brightness *= brightnessFactor (k.highCut);
     v.reverb.diffusion *= amountFactor (k.diffusion);
     v.preDelayTicks = preDelayTicks (v.preDelayTicks, k.preDelay);
     // Reflections follow the room's size.
