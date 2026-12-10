@@ -446,9 +446,15 @@ input { user-select: text; -webkit-user-select: text; }
 .panel.tuning h2 { color: var(--lamp); left: 70px; }
 .panel.tuning h2 small { font: 600 11px var(--sans); letter-spacing: .06em; text-transform: none; }
 .panel.tuning .controls { justify-content: flex-start; padding-left: 12px; }
-/* Listening build: the Reverb panel under Wet (issue #34). The window is taller to fit it.
+/* Tuning knobs the size of the Ramping ones, so the bottom row stays low. */
+.panel.tuning .dial { width: 48px; height: 48px; margin: 6px 4px 2px; }
+.panel.tuning .control > label { font-size: 12px; letter-spacing: .12em; }
+/* Ramping's three switches two high (two columns), not three: a lower bottom row. */
+#ramping.panel.options .buttons { grid-template-rows: repeat(2, auto); }
+/* Listening build: the Reverb panel under Wet (issue #34). The window is 40 px taller to
+   fit it (the loop window gives up the rest), so it still fits a laptop screen in Logic.
    The two pickers stack in the first column, the seven voicing knobs follow. */
-body.tuning-build { --design-h: 980px; }
+body.tuning-build { --design-h: 900px; }
 .tuning-build .faceplate { grid-template-rows: auto minmax(0, 1fr) auto auto auto auto; }
 .reverb-lab .controls {
   display: grid; grid-auto-flow: column; grid-template-rows: auto auto;

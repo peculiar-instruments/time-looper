@@ -146,11 +146,11 @@ PluginEditor::PluginEditor (PluginProcessor& owner)
     for (std::size_t i = 0; i < toggles.size(); ++i)
         toggleAttachments.push_back (std::make_unique<juce::WebToggleButtonParameterAttachment> (*toggles[i], *toggleRelays[i], nullptr));
 
-    // The page is drawn at 1000 x 860 (980 in the listening build) and scales to
+    // The page is drawn at 1000 x 860 (900 in the listening build) and scales to
     // the window, so the window resizes at a fixed aspect ratio.
     // The listening build adds the Reverb panel (issue #34): a taller page (style.css).
 #if TIMELOOPER_TUNING
-    const auto width = 1000, height = 980;
+    const auto width = 1000, height = 900;
 #else
     const auto width = 1000, height = 860;
 #endif
