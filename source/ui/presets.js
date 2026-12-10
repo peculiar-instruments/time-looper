@@ -17,7 +17,7 @@ export function setUpReverbPresets(container, { reverbLabel, typeLabel, afterLoa
   const box = document.createElement("div");
   box.className = "presets";
   box.innerHTML = `
-    <div class="presets-row"><span class="presets-name">Presets</span><span class="presets-status" role="status"></span></div>
+    <div class="presets-row"><span class="presets-name">Reverb presets</span><span class="presets-status" role="status"></span></div>
     <div class="presets-row">
       <select class="presets-menu" aria-label="Reverb presets"></select>
       <button type="button" class="selector-option" data-action="load" title="Load the reverb, type and knobs">Load</button>
