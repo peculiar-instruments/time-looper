@@ -309,7 +309,12 @@ juce::var PluginProcessor::positionForText (const juce::String& id, const juce::
                     return atomic == target ? moved : atomic->load (std::memory_order_relaxed);
             return 0.0f;
         };
-        return timelooper::readout::describe (id.toStdString(), timelooper::Capsule::read (get), timelooper::Capsule::tickRate (get));
+        auto shown = timelooper::readout::describe (id.toStdString(), timelooper::Capsule::read (get), timelooper::Capsule::tickRate (get));
+        // Clock on its steps (Smooth off) has no readout of its own: the step names
+        // ("16 kHz") are what it shows.
+        if (shown.empty() && id == timelooper::param::clock.id)
+            shown = capsuleParams::clock.labels[static_cast<std::size_t> (std::lround (position * static_cast<float> (capsuleParams::clock.count - 1)))];
+        return shown;
     };
     const auto current = parameter->getValue();
     if (describeAt (current).empty())

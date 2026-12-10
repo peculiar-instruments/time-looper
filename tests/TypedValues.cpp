@@ -236,3 +236,24 @@ TEST_CASE ("Typed values: a word said twice still matches", "[typed]")
     p.set (param::loopMode.id, 1.0f);
     CHECK (p.type (param::loopModify.id, "tape tape rev 2x") == "Tape Rev 2x");
 }
+
+TEST_CASE ("Typed values: Clock takes a rate, on its steps or, with Smooth, between them", "[typed]")
+{
+    Plugin p;
+    const auto clockAt = [&] { return p.parameter (param::clock.id).convertFrom0to1 (static_cast<float> (p.position (param::clock.id))); };
+    // Smooth off: the step names. The UI snaps to the nearest step; here, round.
+    p.set (param::smooth.id, 0.0f);
+    p.type (param::clock.id, "16 kHz");
+    CHECK (std::lround (clockAt()) == 6);
+    p.type (param::clock.id, "3k");
+    CHECK (std::lround (clockAt()) == 1);
+    p.type (param::clock.id, "22 kHz");   // nearer 24 than 16
+    CHECK (std::lround (clockAt()) == 7);
+    p.type (param::clock.id, "100 kHz");
+    CHECK (std::lround (clockAt()) == 10);
+
+    // Smooth on: anywhere between steps.
+    p.set (param::smooth.id, 1.0f);
+    CHECK (amount (p.type (param::clock.id, "20 kHz")) == Catch::Approx (20000.0).epsilon (0.01));
+    CHECK (amount (p.type (param::clock.id, "5.5k")) == Catch::Approx (5500.0).epsilon (0.01));
+}
