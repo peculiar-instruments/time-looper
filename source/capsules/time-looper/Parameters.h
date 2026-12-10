@@ -82,7 +82,7 @@ inline constexpr FloatParameter tuneFadeFloor { "proto_tune_fade_floor", "Fade F
 // PROTOTYPE-ONLY (issue #34): which reverb plays in the reverb slot, for A/B listening.
 // Labels follow the slot's list (ReverbSlot.h, checked there). Release builds play the
 // first one and have no such parameter.
-inline constexpr SteppedParameter tuneReverb { "proto_tune_reverb", "Reverb", { "8-line", "4-line" }, 2, 0, 1 };
+inline constexpr SteppedParameter tuneReverb { "proto_tune_reverb", "Rev Algo", { "8-line", "4-line", "Dattorro", "Diff FDN" }, 4, 0, 1 };
 // PROTOTYPE-ONLY (issue #34): reverb type and voicing knobs. A type is a starting voicing
 // for whichever reverb is loaded (reverbs/ReverbTypes.h, labels checked there); each knob
 // at 50% leaves the type as it is.

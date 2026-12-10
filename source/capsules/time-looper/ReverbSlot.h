@@ -4,6 +4,8 @@
     #define TIMELOOPER_TUNING 0
 #endif
 
+#include "reverbs/DattorroReverb.h"
+#include "reverbs/DiffuseFdnReverb.h"
 #include "reverbs/EightLineReverb.h"
 #include "reverbs/FourLineReverb.h"
 #include "reverbs/SlotStages.h"
@@ -242,7 +244,7 @@ private:
 // The reverbs on offer, in selector order. Release builds have only the default; the
 // listening build (TIMELOOPER_TUNING) adds the others for A/B (issue #34).
 #if TIMELOOPER_TUNING
-using ReverbSlot = ReverbSlotOf<EightLineReverb, FourLineReverb>;
+using ReverbSlot = ReverbSlotOf<EightLineReverb, FourLineReverb, DattorroReverb, DiffuseFdnReverb>;
 #else
 using ReverbSlot = ReverbSlotOf<EightLineReverb>;
 #endif

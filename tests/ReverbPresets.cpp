@@ -96,13 +96,13 @@ TEST_CASE ("A preset from a build with other reverbs or fewer knobs still loads"
     processor.setReverbPresetFolder (folder.path, false);
     REQUIRE (folder.path.createDirectory());
     // A reverb this build doesn't have, an older file with only two knobs, an unknown extra.
-    folder.path.getChildFile ("Future.json").replaceWithText (R"({ "format": 1, "name": "Future", "reverb": "Dattorro", "type": "Hall",
+    folder.path.getChildFile ("Future.json").replaceWithText (R"({ "format": 1, "name": "Future", "reverb": "Freeverb", "type": "Hall",
         "knobs": { "size": 30, "decay": 65, "shine": 12 } })");
     set (processor, param::tuneReverb.id, 1.0f);
     set (processor, param::tuneReverbDiffusion.id, 90.0f);
     const auto result = processor.reverbPresetLoad ("Future", true);
     CHECK (ok (result));
-    CHECK (result["message"].toString().contains ("Dattorro"));      // says it kept the reverb
+    CHECK (result["message"].toString().contains ("Freeverb"));      // says it kept the reverb
     CHECK (get (processor, param::tuneReverb.id) == 1.0f);
     CHECK (get (processor, param::tuneReverbType.id) == 3.0f);
     CHECK (std::abs (get (processor, param::tuneReverbSize.id) - 30.0f) < 0.05f);

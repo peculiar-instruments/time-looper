@@ -76,25 +76,57 @@ double noiseLevel (float time, float modify)
 }
 }
 
-TEST_CASE ("Reverbs on the selector are equally loud, so the louder one doesn't win the A/B", "[reverb-slot]")
+namespace
 {
-    using timelooper::FourLineReverb;
-    static_assert (timelooper::SlotReverb<FourLineReverb>);
+template <typename Reverb>
+void checkAsLoudAsEightLine()
+{
+    static_assert (timelooper::SlotReverb<Reverb>);
     for (const auto time : { 0.2f, 0.5f, 0.8f })
         for (const auto modify : { 0.0f, 0.5f, 1.0f })
         {
-            const auto difference = noiseLevel<FourLineReverb> (time, modify) - noiseLevel<EightLineReverb> (time, modify);
-            INFO ("Time " << time << " Modify " << modify << ": 4-line minus 8-line " << difference << " dB");
+            const auto difference = noiseLevel<Reverb> (time, modify) - noiseLevel<EightLineReverb> (time, modify);
+            INFO ("Time " << time << " Modify " << modify << ": " << Reverb::name << " minus 8-line " << difference << " dB");
             CHECK (std::abs (difference) < 2.0);
         }
 }
+}
+
+TEST_CASE ("Reverbs on the selector are equally loud, so the louder one doesn't win the A/B", "[reverb-slot]")
+{
+    checkAsLoudAsEightLine<timelooper::FourLineReverb>();
+    checkAsLoudAsEightLine<timelooper::DattorroReverb>();
+    checkAsLoudAsEightLine<timelooper::DiffuseFdnReverb>();
+}
+
+TEST_CASE ("Diff FDN at Modify min is the 8-line exactly (no front diffusion)", "[reverb-slot]")
+{
+    timelooper::DiffuseFdnReverb diffuse;
+    EightLineReverb plain;
+    std::mt19937 rng (3);
+    std::normal_distribution<float> noise (0.0f, 0.3f);
+    auto worst = 0.0f;
+    for (int t = 0; t < 60000; ++t)
+    {
+        diffuse.set (0.6f, 0.0f, false);
+        plain.set (0.6f, 0.0f, false);
+        const auto in = t < 10000 ? noise (rng) : 0.0f;
+        float a = 0, b = 0, c = 0, d = 0;
+        diffuse.tick (in, in, a, b);
+        plain.tick (in, in, c, d);
+        worst = std::max ({ worst, std::abs (a - c), std::abs (b - d) });
+    }
+    CHECK (worst < 1.0e-9f);
+}
 
 #if TIMELOOPER_TUNING
-TEST_CASE ("Switching reverbs crossfades without a click and lands on the new reverb's own sound", "[reverb-slot]")
+namespace
 {
-    using timelooper::FourLineReverb;
+template <typename Reverb>
+void checkSwitchTo (std::size_t index)
+{
     ReverbSlot slot;
-    FourLineReverb alone;
+    Reverb alone;
     std::mt19937 rng (5);
     std::normal_distribution<float> noise (0.0f, 0.2f);
     const int switchAt = 80000;
@@ -102,7 +134,7 @@ TEST_CASE ("Switching reverbs crossfades without a click and lands on the new re
     for (int t = 0; t < switchAt + 3 * ReverbSlot::fadeTicks; ++t)
     {
         if (t == switchAt)
-            slot.select (1);
+            slot.select (index);
         slot.set (0.6f, 0.5f, false);
         alone.set (0.6f, 0.5f, false);
         const auto in = noise (rng);
@@ -116,12 +148,21 @@ TEST_CASE ("Switching reverbs crossfades without a click and lands on the new re
         if (t >= switchAt && t < switchAt + ReverbSlot::fadeTicks)
             biggestStepDuring = std::max (biggestStepDuring, step);
         if (t >= switchAt + ReverbSlot::fadeTicks)
-            worstAfter = std::max ({ worstAfter, std::abs (l - aloneL * FourLineReverb::slotLevel), std::abs (r - aloneR * FourLineReverb::slotLevel) });
+            worstAfter = std::max ({ worstAfter, std::abs (l - aloneL * Reverb::slotLevel), std::abs (r - aloneR * Reverb::slotLevel) });
     }
-    INFO ("biggest step before " << biggestStepBefore << ", during the switch " << biggestStepDuring);
+    INFO (Reverb::name << ": biggest step before " << biggestStepBefore << ", during the switch " << biggestStepDuring);
     CHECK (biggestStepDuring < 1.25f * biggestStepBefore);
     CHECK (worstAfter < 1.0e-6f);
-    CHECK (slot.current() == 1);
+    CHECK (slot.current() == index);
+}
+}
+
+TEST_CASE ("Switching reverbs crossfades without a click and lands on the new reverb's own sound", "[reverb-slot]")
+{
+    REQUIRE (ReverbSlot::count == 4);
+    checkSwitchTo<timelooper::FourLineReverb> (1);
+    checkSwitchTo<timelooper::DattorroReverb> (2);
+    checkSwitchTo<timelooper::DiffuseFdnReverb> (3);
 }
 #endif
 
