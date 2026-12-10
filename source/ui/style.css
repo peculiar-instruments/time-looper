@@ -447,10 +447,31 @@ input { user-select: text; -webkit-user-select: text; }
 .panel.tuning h2 small { font: 600 11px var(--sans); letter-spacing: .06em; text-transform: none; }
 .panel.tuning .controls { justify-content: flex-start; padding-left: 12px; }
 /* Tuning knobs the size of the Ramping ones, so the bottom row stays low. */
-.panel.tuning .dial { width: 48px; height: 48px; margin: 6px 4px 2px; }
-.panel.tuning .control > label { font-size: 12px; letter-spacing: .12em; }
+#tuning .dial { width: 48px; height: 48px; margin: 6px 4px 2px; }
+#tuning .control > label { font-size: 12px; letter-spacing: .12em; }
+/* Reverb presets (listening build), beside Fade Floor: a menu and its buttons, then a
+   name and Save, with what happened. */
+.presets { display: grid; gap: 5px; margin-left: 12px; align-self: center; }
+.presets-name { font: 700 11px/1 var(--serif); letter-spacing: .14em; text-transform: uppercase; color: var(--cream-dim); }
+.presets-row { display: flex; gap: 4px; align-items: center; }
+.presets .selector-option { font-size: 11px; padding: 4px 6px; white-space: nowrap; }
+.lower .control > label { white-space: nowrap; }
+.presets .selector-option:active { color: var(--brass-hi); border-color: var(--brass-hi); background: rgba(255,181,58,.18); }
+.presets .selector-option:disabled { opacity: .4; cursor: default; }
+.presets .selector-option[data-confirm="true"] { color: var(--record); border-color: var(--record); }
+.presets-menu, .presets-input {
+  font: 600 11px var(--sans); color: var(--brass-hi); background: rgba(0,0,0,.35);
+  border: 1px solid rgba(255,181,58,.3); border-radius: 4px; padding: 3px 5px; height: 23px; box-sizing: border-box;
+}
+.presets-menu { width: 150px; }
+.presets-input { width: 150px; }
+.presets-input:focus, .presets-menu:focus { outline: 1px solid var(--brass-hi); }
+.presets-status { font: 600 10px var(--sans); color: var(--brass-hi); margin-left: 8px; max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.presets-status[data-ok="false"] { color: var(--record); }
+
 /* Ramping's three switches two high (two columns), not three: a lower bottom row. */
 #ramping.panel.options .buttons { grid-template-rows: repeat(2, auto); }
+#ramping.panel.options .toggle { width: 108px; }
 /* Listening build: the Reverb panel under Wet (issue #34). The window is 40 px taller to
    fit it (the loop window gives up the rest), so it still fits a laptop screen in Logic.
    The two pickers stack in the first column, the seven voicing knobs follow. */

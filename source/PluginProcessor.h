@@ -5,6 +5,7 @@
 #include "engine/MidiLearn.h"
 #include "engine/Ramp.h"
 #include "engine/TickDomain.h"
+#include "presets/ReverbPresets.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 
 class PluginProcessor : public juce::AudioProcessor,
@@ -63,6 +64,15 @@ public:
     // tests can call it without a message loop.
     void applyMidi();
 
+    // Reverb presets (listening build, presets/ReverbPresets.h). Message thread. Each returns
+    // { ok, message } for the panel, except the list: [{ name, reverb, type }].
+    juce::var reverbPresetList() const;
+    juce::var reverbPresetSave (const juce::String& name);
+    juce::var reverbPresetLoad (const juce::String& name, bool withReverb);
+    juce::var reverbPresetDelete (const juce::String& name);
+    // Where presets live; tests point it at a scratch folder.
+    void setReverbPresetFolder (const juce::File& folder, bool useTrash = true) { reverbPresets = ReverbPresets (folder, useTrash); }
+
 private:
     void timerCallback() override { applyMidi(); }
     void receiveMidi (const juce::MidiBuffer& midi) noexcept;
@@ -90,6 +100,7 @@ private:
     std::atomic<float> inputPeak { 0.0f };
     engine::MidiInbox midiInbox;
     engine::MidiLearn learn;
+    ReverbPresets reverbPresets;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PluginProcessor)
 };

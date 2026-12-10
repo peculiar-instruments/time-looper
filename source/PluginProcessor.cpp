@@ -537,3 +537,54 @@ juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
 {
     return new PluginProcessor();
 }
+
+namespace
+{
+juce::var resultVar (const ReverbPresets::Result& result)
+{
+    auto* object = new juce::DynamicObject();
+    object->setProperty ("ok", result.ok);
+    object->setProperty ("message", result.message);
+    return juce::var (object);
+}
+}
+
+// Presets read parameters in their own units and set them as host gestures, so a load is
+// recorded by automation and undo like a knob move.
+static ReverbPresets::Access presetAccess (juce::AudioProcessorValueTreeState& tree)
+{
+    return {
+        [&tree] (const char* id) {
+            auto* p = tree.getParameter (id);
+            return p != nullptr ? p->convertFrom0to1 (p->getValue()) : 0.0f;
+        },
+        [&tree] (const char* id, float value) {
+            if (auto* p = tree.getParameter (id))
+            {
+                p->beginChangeGesture();
+                p->setValueNotifyingHost (p->convertTo0to1 (value));
+                p->endChangeGesture();
+            }
+        },
+    };
+}
+
+juce::var PluginProcessor::reverbPresetList() const
+{
+    return reverbPresets.list();
+}
+
+juce::var PluginProcessor::reverbPresetSave (const juce::String& name)
+{
+    return resultVar (reverbPresets.save (name, presetAccess (parameters)));
+}
+
+juce::var PluginProcessor::reverbPresetLoad (const juce::String& name, bool withReverb)
+{
+    return resultVar (reverbPresets.load (name, withReverb, presetAccess (parameters)));
+}
+
+juce::var PluginProcessor::reverbPresetDelete (const juce::String& name)
+{
+    return resultVar (reverbPresets.remove (name));
+}

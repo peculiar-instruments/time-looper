@@ -123,6 +123,7 @@ juce_add_binary_data(TimeLooperUI
         source/ui/toggle.js
         source/ui/switch.js
         source/ui/selector.js
+        source/ui/presets.js
         source/ui/display.js
         source/ui/midi.js
         source/ui/knob.png

@@ -5,6 +5,7 @@ import { createSelectorControl } from "./selector.js";
 import { createToggleControl } from "./toggle.js";
 import { createLoopDisplay } from "./display.js";
 import { setUpMidiLearn } from "./midi.js";
+import { setUpReverbPresets } from "./presets.js";
 
 // macOS Force Click (pressing a trackpad down firmly, easy to do while holding Overdub)
 // would open Look Up on whatever is under the pointer. Cancel it as it begins; the press
@@ -155,6 +156,23 @@ if (data.inputMeter && document.querySelector('[data-param="input_trim"]')) {
       meter.dataset.hot = db > -6 ? "true" : "false";
     } finally { waiting = false; }
   }, 33);
+}
+
+// Reverb presets (listening build): in the Tuning panel, beside Fade Floor.
+{
+  const tuning = document.querySelector("#tuning .controls");
+  const functions = data.__juce__functions ?? [];
+  if (tuning && rotaries.has("proto_tune_rv_size") && functions.includes("reverbPresetList")) {
+    const labelOf = id => {
+      const labels = (data.rotaryParameters ?? []).find(p => p.id === id)?.valueLabels ?? [];
+      return labels[Math.round(getSliderState(id).getNormalisedValue() * Math.max(1, labels.length - 1))] ?? "";
+    };
+    setUpReverbPresets(tuning, {
+      reverbLabel: () => labelOf("proto_tune_reverb"),
+      typeLabel: () => labelOf("proto_tune_rv_type"),
+      afterLoad: () => refreshDescribed(),
+    });
+  }
 }
 
 // The prototype Tuning and Reverb panels only exist in builds with tuning knobs; those

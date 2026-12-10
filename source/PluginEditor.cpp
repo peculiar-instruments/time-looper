@@ -85,6 +85,25 @@ PluginEditor::PluginEditor (PluginProcessor& owner)
                                             [&owner] (const juce::Array<juce::var>&, juce::WebBrowserComponent::NativeFunctionCompletion completion) {
                                                 completion (owner.midiState());
                                             })
+                       // Reverb presets (listening build): list, save, load (whole or onto the
+                       // current reverb) and delete, as files on this computer.
+                       .withNativeFunction ("reverbPresetList",
+                                            [&owner] (const juce::Array<juce::var>&, juce::WebBrowserComponent::NativeFunctionCompletion completion) {
+                                                completion (owner.reverbPresetList());
+                                            })
+                       .withNativeFunction ("reverbPresetSave",
+                                            [&owner] (const juce::Array<juce::var>& args, juce::WebBrowserComponent::NativeFunctionCompletion completion) {
+                                                completion (owner.reverbPresetSave (args.isEmpty() ? juce::String() : args[0].toString()));
+                                            })
+                       .withNativeFunction ("reverbPresetLoad",
+                                            [&owner] (const juce::Array<juce::var>& args, juce::WebBrowserComponent::NativeFunctionCompletion completion) {
+                                                completion (owner.reverbPresetLoad (args.isEmpty() ? juce::String() : args[0].toString(),
+                                                                                    args.size() < 2 || static_cast<bool> (args[1])));
+                                            })
+                       .withNativeFunction ("reverbPresetDelete",
+                                            [&owner] (const juce::Array<juce::var>& args, juce::WebBrowserComponent::NativeFunctionCompletion completion) {
+                                                completion (owner.reverbPresetDelete (args.isEmpty() ? juce::String() : args[0].toString()));
+                                            })
                        // The UI asks what a knob currently sets, in real units, for its readout.
                        .withNativeFunction ("describeParameter",
                                             [&owner] (const juce::Array<juce::var>& args, juce::WebBrowserComponent::NativeFunctionCompletion completion) {
