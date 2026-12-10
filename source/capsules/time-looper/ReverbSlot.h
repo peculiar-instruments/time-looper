@@ -1,6 +1,12 @@
 #pragma once
 
+#ifndef TIMELOOPER_TUNING
+    #define TIMELOOPER_TUNING 0
+#endif
+
 #include "reverbs/EightLineReverb.h"
+#include "reverbs/FourLineReverb.h"
+#include <cmath>
 #include <array>
 #include <concepts>
 #include <cstddef>
@@ -12,6 +18,7 @@ namespace timelooper
 // thread, so none of it may allocate or lock; a reverb allocates its lines when it is built.
 //
 // - name: shown on the selector.
+// - slotLevel: output trim so every reverb in the slot is equally loud.
 // - set (time, modify, freeze): called every tick with the knobs (0..1) and Freeze.
 // - setSpread (on, width): Spread and Stereo Width (0..1).
 // - tick (inL, inR, outL, outR): one tick of stereo audio.
@@ -22,6 +29,7 @@ template <typename T>
 concept SlotReverb = std::default_initializable<T>
                      && requires (T reverb, const T constReverb, float value, bool flag, float& out) {
                             { T::name } -> std::convertible_to<const char*>;
+                            { T::slotLevel } -> std::convertible_to<float>;
                             reverb.set (value, value, flag);
                             reverb.setSpread (flag, value);
                             reverb.tick (value, value, out, out);
@@ -32,9 +40,14 @@ concept SlotReverb = std::default_initializable<T>
                             { T::decayTicksFor (value) } -> std::convertible_to<double>;
                         };
 
-// The wet engine's reverb slot: holds every reverb in the list below and plays the
-// selected one. To add a reverb, write a class that meets SlotReverb in reverbs/ and add it
-// to the list; the selector picks it up. The first one in the list is the default.
+// The wet engine's reverb slot: holds every reverb in the list below. To add a reverb,
+// write a class that meets SlotReverb in reverbs/ and add it to the list; the selector picks
+// it up. The first one in the list is the default.
+//
+// With more than one reverb (the listening build), every reverb runs all the time and hears
+// the same input, so a switch is instant and the new one already has its tail: the slot
+// crossfades from one to the other over fadeTicks. Each reverb's slotLevel trims it so they
+// come out equally loud (matched by a test), and the louder one doesn't win the A/B.
 template <SlotReverb... Reverbs>
 class ReverbSlotOf
 {
@@ -42,47 +55,84 @@ public:
     static constexpr std::size_t count = sizeof...(Reverbs);
     static constexpr std::size_t defaultAlgorithm = 0;
     static constexpr std::array<const char*, count> names { Reverbs::name... };
+    static constexpr std::array<float, count> levels { Reverbs::slotLevel... };
+    // About 16 ms at the top Clock step: long enough not to click, short enough to A/B.
+    static constexpr int fadeTicks = 1024;
 
     // Which reverb plays. Out-of-range picks fall back to the default.
-    void select (std::size_t algorithm) noexcept { selected = algorithm < count ? algorithm : defaultAlgorithm; }
+    void select (std::size_t algorithm) noexcept
+    {
+        const auto pick = algorithm < count ? algorithm : defaultAlgorithm;
+        if (pick == selected)
+            return;
+        previous = selected;
+        selected = pick;
+        fadeLeft = fadeTicks;
+    }
     std::size_t current() const noexcept { return selected; }
 
     void set (float time, float modify, bool freezeOn) noexcept
     {
-        onSelected ([&] (auto& reverb) { reverb.set (time, modify, freezeOn); });
+        forEach ([&] (auto& reverb, std::size_t) { reverb.set (time, modify, freezeOn); });
     }
 
     void setSpread (bool on, float width) noexcept
     {
-        onSelected ([&] (auto& reverb) { reverb.setSpread (on, width); });
+        forEach ([&] (auto& reverb, std::size_t) { reverb.setSpread (on, width); });
     }
 
     void tick (float inL, float inR, float& outL, float& outR) noexcept
     {
-        onSelected ([&] (auto& reverb) { reverb.tick (inL, inR, outL, outR); });
+        if constexpr (count == 1)
+        {
+            std::get<0> (reverbs).tick (inL, inR, outL, outR);
+            outL *= levels[0];
+            outR *= levels[0];
+        }
+        else
+        {
+            // Equal-power crossfade: the two reverbs' tails are unrelated, so their powers add.
+            auto newGain = 1.0f, oldGain = 0.0f;
+            if (fadeLeft > 0)
+            {
+                const auto progress = 1.0f - static_cast<float> (fadeLeft) / static_cast<float> (fadeTicks);
+                newGain = std::sin (1.5707963f * progress);
+                oldGain = std::cos (1.5707963f * progress);
+                --fadeLeft;
+            }
+            outL = outR = 0.0f;
+            forEach ([&] (auto& reverb, std::size_t index) {
+                float l = 0.0f, r = 0.0f;
+                reverb.tick (inL, inR, l, r);
+                const auto gain = levels[index] * (index == selected ? newGain : index == previous ? oldGain : 0.0f);
+                outL += gain * l;
+                outR += gain * r;
+            });
+        }
     }
 
     void reset() noexcept
     {
-        onSelected ([] (auto& reverb) { reverb.reset(); });
+        forEach ([] (auto& reverb, std::size_t) { reverb.reset(); });
+        fadeLeft = 0;
     }
 
     void startClear() noexcept
     {
-        onSelected ([] (auto& reverb) { reverb.startClear(); });
+        forEach ([] (auto& reverb, std::size_t) { reverb.startClear(); });
     }
 
     bool clearStep() noexcept
     {
         auto done = true;
-        onSelected ([&] (auto& reverb) { done = reverb.clearStep(); });
+        forEach ([&] (auto& reverb, std::size_t) { done = reverb.clearStep() && done; });
         return done;
     }
 
     bool clearDone() const noexcept
     {
         auto done = true;
-        onSelected ([&] (const auto& reverb) { done = reverb.clearDone(); });
+        std::apply ([&] (const auto&... reverb) { ((done = reverb.clearDone() && done), ...); }, reverbs);
         return done;
     }
 
@@ -96,29 +146,27 @@ public:
 
 private:
     template <typename Action>
-    void onSelected (Action&& action) noexcept
+    void forEach (Action&& action) noexcept
     {
         std::apply ([&] (auto&... reverb) {
             std::size_t index = 0;
-            ((index++ == selected ? action (reverb) : (void) 0), ...);
-        },
-            reverbs);
-    }
-
-    template <typename Action>
-    void onSelected (Action&& action) const noexcept
-    {
-        std::apply ([&] (const auto&... reverb) {
-            std::size_t index = 0;
-            ((index++ == selected ? action (reverb) : (void) 0), ...);
+            (action (reverb, index++), ...);
         },
             reverbs);
     }
 
     std::tuple<Reverbs...> reverbs;
     std::size_t selected = defaultAlgorithm;
+    std::size_t previous = defaultAlgorithm;
+    int fadeLeft = 0;
 };
 
-// The reverbs on offer, in selector order.
+// The reverbs on offer, in selector order. Release builds have only the default; the
+// listening build (TIMELOOPER_TUNING) adds the others for A/B (issue #34).
+#if TIMELOOPER_TUNING
+using ReverbSlot = ReverbSlotOf<EightLineReverb, FourLineReverb>;
+#else
 using ReverbSlot = ReverbSlotOf<EightLineReverb>;
+#endif
+
 }

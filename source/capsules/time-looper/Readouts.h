@@ -125,7 +125,7 @@ inline std::string describe (std::string_view id, const Settings& s, double tick
         {
             case WetMode::delay: return seconds (WetDelay::ticksFor (s.wetTime), tickHz);
             case WetMode::slip: return seconds (WetSlip::windowFor (s.wetTime), tickHz);
-            case WetMode::reverb: return "~" + seconds (ReverbSlot::decayTicksFor (ReverbSlot::defaultAlgorithm, s.wetTime), tickHz);
+            case WetMode::reverb: return "~" + seconds (ReverbSlot::decayTicksFor (s.reverbAlgorithm, s.wetTime), tickHz);
         }
     }
     if (id == param::wetModify.id)

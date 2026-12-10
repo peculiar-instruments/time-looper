@@ -43,6 +43,8 @@ class EightLineReverb
 public:
     // Shown on the slot's selector (ReverbSlot.h).
     static constexpr const char* name = "8-line";
+    // Output trim in the slot, so the reverbs on the selector are equally loud.
+    static constexpr float slotLevel = 1.0f;
 
     static constexpr int minimumSize = 600;
     static constexpr int maximumSize = 15000;

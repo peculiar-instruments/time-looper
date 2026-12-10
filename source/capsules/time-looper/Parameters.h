@@ -80,9 +80,17 @@ inline constexpr BoolParameter smooth { "proto_smooth", "Smooth", false, 1 };
 // parameter is deleted.
 inline constexpr FloatParameter tuneFadeFloor { "proto_tune_fade_floor", "Fade Floor", -24.0f, -1.0f, -14.0f, 0.5f, "dB", 1 };
 inline constexpr std::array floats { &mix, &wetTime, &wetModify, &loopLength, &loopModify, &loopFade, &tone, &levelBalance, &directLoop, &stereoWidth, &rampSpeed, &rampShape, &tuneFadeFloor };
+// PROTOTYPE-ONLY (issue #34): which reverb plays in the reverb slot, for A/B listening.
+// Labels follow the slot's list (ReverbSlot.h, checked there). Release builds play the
+// first one and have no such parameter.
+inline constexpr SteppedParameter tuneReverb { "proto_tune_reverb", "Reverb", { "8-line", "4-line" }, 2, 0, 1 };
 #else
 inline constexpr std::array floats { &mix, &wetTime, &wetModify, &loopLength, &loopModify, &loopFade, &tone, &levelBalance, &directLoop, &stereoWidth, &rampSpeed, &rampShape };
 #endif
+#if TIMELOOPER_TUNING
+inline constexpr std::array stepped { &clock, &wetMode, &routing, &loopMode, &spreadSolo, &tuneReverb };
+#else
 inline constexpr std::array stepped { &clock, &wetMode, &routing, &loopMode, &spreadSolo };
+#endif
 inline constexpr std::array bools { &wetOn, &wetFreeze, &loopOn, &loopOverdub, &loopNoDub, &trails, &dryKill, &loopHalf, &spread, &smooth, &rampClock, &rampMix, &rampSweepTop };
 }

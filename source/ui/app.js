@@ -1,6 +1,7 @@
 import { getNativeFunction, getSliderState, getToggleState } from "./index.js";
 import { createRotaryControl } from "./rotary.js";
 import { createSwitchControl } from "./switch.js";
+import { createSelectorControl } from "./selector.js";
 import { createToggleControl } from "./toggle.js";
 import { createLoopDisplay } from "./display.js";
 import { setUpMidiLearn } from "./midi.js";
@@ -22,7 +23,7 @@ const panels = {
   proto_spread: "options", proto_stereo_width: "options", proto_spread_solo: "options",
   proto_ramp_speed: "ramping", proto_ramp_shape: "ramping", proto_ramp_clock: "ramping", proto_ramp_mix: "ramping", proto_ramp_sweep_top: "ramping",
   proto_trails: "options", proto_dry_kill: "options", proto_loop_half: "options", proto_smooth: "options",
-  proto_tune_fade_floor: "tuning",
+  proto_tune_fade_floor: "tuning", proto_tune_reverb: "tuning",
 };
 
 // data-param lets the stylesheet size or position one control (the big Clock knob)
@@ -52,14 +53,20 @@ const placeButton = (id, element) => {
 const describe = getNativeFunction("describeParameter");
 const described = ["proto_clock", "proto_wet_time", "proto_wet_modify", "proto_loop_length", "proto_loop_modify", "proto_loop_fade", "proto_tune_fade_floor",
   "proto_tone", "proto_level_balance", "proto_direct_loop", "proto_ramp_speed", "proto_ramp_shape"];
-const dependsOn = ["proto_clock", "proto_wet_mode", "proto_loop_mode", "proto_tune_fade_floor"].filter(id =>
+const dependsOn = ["proto_clock", "proto_wet_mode", "proto_loop_mode", "proto_tune_fade_floor", "proto_tune_reverb"].filter(id =>
   (window.__JUCE__.initialisationData.rotaryParameters ?? []).some(p => p.id === id));
 const describedControls = [];
 
 const data = window.__JUCE__.initialisationData;
 const toggleIds = data.toggleParameters ?? [];
+const selectorIds = ["proto_tune_reverb"];
 for (const { id, defaultNormalised, valueLabels, smoothWith } of data.rotaryParameters ?? []) {
   const labels = valueLabels ?? [];
+  // Listening-build pickers (issue #34): a row of named buttons, any number of positions.
+  if (selectorIds.includes(id)) {
+    place(id, createSelectorControl(id, getSliderState(id), labels));
+    continue;
+  }
   // Three-position stepped controls are the pedal's front-panel toggles: draw them as switches.
   if (labels.length === 3) {
     place(id, createSwitchControl(id, getSliderState(id), labels));

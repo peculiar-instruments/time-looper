@@ -6,6 +6,7 @@
 #include "ReverbSlot.h"
 #include "WetSlip.h"
 #include <array>
+#include <string_view>
 
 namespace timelooper
 {
@@ -35,12 +36,24 @@ inline double clockNominalKHz (double position) noexcept
     return low * std::pow (high / low, fraction);
 }
 
+#if TIMELOOPER_TUNING
+// The Reverb selector's positions must be the slot's reverbs, in the same order.
+static_assert (param::tuneReverb.count == static_cast<int> (ReverbSlot::count));
+static_assert ([] {
+    for (std::size_t i = 0; i < ReverbSlot::count; ++i)
+        if (std::string_view (param::tuneReverb.labels[i]) != std::string_view (ReverbSlot::names[i]))
+            return false;
+    return true;
+}());
+#endif
+
 enum class WetMode { reverb = 0, delay = 1, slip = 2 };
 enum class Routing { input = 0, loop = 1, both = 2 };
 
 struct Settings
 {
     WetMode wetMode = WetMode::reverb;
+    std::size_t reverbAlgorithm = ReverbSlot::defaultAlgorithm;   // listening build only (issue #34)
     float wetTime = 0.5f;
     float wetModify = 0.5f;
     bool wetFreeze = false;
@@ -137,6 +150,7 @@ public:
         settings.loopNoDub = get (param::loopNoDub) > 0.5f;
 #if TIMELOOPER_TUNING
         settings.fadeFloorDb = get (param::tuneFadeFloor);
+        settings.reverbAlgorithm = static_cast<std::size_t> (std::max (0, index (param::tuneReverb)));
 #endif
         settings.loopLength = get (param::loopLength) / 100.0f;
         const auto loop = index (param::loopMode);
@@ -257,6 +271,7 @@ public:
         looper.setSpread (settings.loopSpread);
         delay.setSpread (settings.wetSpread, settings.stereoWidth);
         reverb.setSpread (settings.wetSpread, settings.stereoWidth);
+        reverb.select (settings.reverbAlgorithm);
         slip.setSpread (settings.wetSpread, settings.stereoWidth);
     }
 

@@ -446,6 +446,16 @@ input { user-select: text; -webkit-user-select: text; }
 .panel.tuning h2 { color: var(--lamp); left: 70px; }
 .panel.tuning h2 small { font: 600 11px var(--sans); letter-spacing: .06em; text-transform: none; }
 .panel.tuning .controls { justify-content: flex-start; padding-left: 12px; }
+/* Listening-build picker (Reverb A/B): a row of named buttons. */
+.selector-control { display: grid; gap: 6px; justify-items: center; align-content: start; }
+.selector-name { font: 700 12px/1 var(--serif); letter-spacing: .18em; text-transform: uppercase; color: var(--cream-dim); }
+.selector-row { display: flex; gap: 4px; }
+.selector-option {
+  font: 600 12px var(--sans); padding: 5px 9px; border-radius: 4px; cursor: pointer;
+  color: var(--cream-dim); background: rgba(0,0,0,.25); border: 1px solid rgba(255,181,58,.25);
+}
+.selector-option[aria-checked="true"] { color: var(--brass-hi); border-color: var(--brass-hi); text-shadow: 0 0 8px rgba(255,181,58,.35); }
+.selector-option:focus-visible { outline: 2px solid var(--brass-hi); outline-offset: 2px; }
 
 /* Small knobs under the Clock (Mix, Output Gain): smaller names so two fit side by side. */
 .clock-panel .control:not([data-param="proto_clock"]) .dial { width: 56px; height: 56px; }

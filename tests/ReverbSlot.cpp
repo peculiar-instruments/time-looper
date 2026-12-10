@@ -50,3 +50,76 @@ TEST_CASE ("Reverb slot falls back to the default for an unknown pick, and reado
     CHECK (ReverbSlot::decayTicksFor (ReverbSlot::defaultAlgorithm, 0.5f) > 0.0);
     CHECK (std::abs (ReverbSlot::decayTicksFor (ReverbSlot::defaultAlgorithm, 0.5f) - EightLineReverb::decayTicksFor (0.5f)) < 1.0e-9);
 }
+
+namespace
+{
+// Loudness (dB) of a reverb, with its slot trim, on steady noise after the tail has built.
+template <typename Reverb>
+double noiseLevel (float time, float modify)
+{
+    Reverb reverb;
+    reverb.set (time, modify, false);
+    reverb.reset();
+    std::mt19937 rng (7);
+    std::normal_distribution<float> noise (0.0f, 0.1f);
+    double energy = 0.0;
+    float l = 0, r = 0;
+    for (int t = 0; t < 200000; ++t)
+    {
+        const auto x = noise (rng);
+        reverb.tick (x, x, l, r);
+        if (t >= 62500)
+            energy += double (l * Reverb::slotLevel) * double (l * Reverb::slotLevel) + double (r * Reverb::slotLevel) * double (r * Reverb::slotLevel);
+    }
+    return 10.0 * std::log10 (energy / (2.0 * 137500.0));
+}
+}
+
+TEST_CASE ("Reverbs on the selector are equally loud, so the louder one doesn't win the A/B", "[reverb-slot]")
+{
+    using timelooper::FourLineReverb;
+    static_assert (timelooper::SlotReverb<FourLineReverb>);
+    for (const auto time : { 0.2f, 0.5f, 0.8f })
+        for (const auto modify : { 0.0f, 0.5f, 1.0f })
+        {
+            const auto difference = noiseLevel<FourLineReverb> (time, modify) - noiseLevel<EightLineReverb> (time, modify);
+            INFO ("Time " << time << " Modify " << modify << ": 4-line minus 8-line " << difference << " dB");
+            CHECK (std::abs (difference) < 2.0);
+        }
+}
+
+#if TIMELOOPER_TUNING
+TEST_CASE ("Switching reverbs crossfades without a click and lands on the new reverb's own sound", "[reverb-slot]")
+{
+    using timelooper::FourLineReverb;
+    ReverbSlot slot;
+    FourLineReverb alone;
+    std::mt19937 rng (5);
+    std::normal_distribution<float> noise (0.0f, 0.2f);
+    const int switchAt = 80000;
+    auto biggestStepBefore = 0.0f, biggestStepDuring = 0.0f, previous = 0.0f, worstAfter = 0.0f;
+    for (int t = 0; t < switchAt + 3 * ReverbSlot::fadeTicks; ++t)
+    {
+        if (t == switchAt)
+            slot.select (1);
+        slot.set (0.6f, 0.5f, false);
+        alone.set (0.6f, 0.5f, false);
+        const auto in = noise (rng);
+        float l = 0, r = 0, aloneL = 0, aloneR = 0;
+        slot.tick (in, in, l, r);
+        alone.tick (in, in, aloneL, aloneR);
+        const auto step = std::abs (l - previous);
+        previous = l;
+        if (t > switchAt - 20000 && t < switchAt)
+            biggestStepBefore = std::max (biggestStepBefore, step);
+        if (t >= switchAt && t < switchAt + ReverbSlot::fadeTicks)
+            biggestStepDuring = std::max (biggestStepDuring, step);
+        if (t >= switchAt + ReverbSlot::fadeTicks)
+            worstAfter = std::max ({ worstAfter, std::abs (l - aloneL * FourLineReverb::slotLevel), std::abs (r - aloneR * FourLineReverb::slotLevel) });
+    }
+    INFO ("biggest step before " << biggestStepBefore << ", during the switch " << biggestStepDuring);
+    CHECK (biggestStepDuring < 1.25f * biggestStepBefore);
+    CHECK (worstAfter < 1.0e-6f);
+    CHECK (slot.current() == 1);
+}
+#endif
