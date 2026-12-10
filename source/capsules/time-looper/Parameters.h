@@ -79,16 +79,28 @@ inline constexpr BoolParameter smooth { "proto_smooth", "Smooth", false, 1 };
 // the bottom of Fade. Once chosen by ear, its value replaces Looper::defaultFloorDb and this
 // parameter is deleted.
 inline constexpr FloatParameter tuneFadeFloor { "proto_tune_fade_floor", "Fade Floor", -24.0f, -1.0f, -14.0f, 0.5f, "dB", 1 };
-inline constexpr std::array floats { &mix, &wetTime, &wetModify, &loopLength, &loopModify, &loopFade, &tone, &levelBalance, &directLoop, &stereoWidth, &rampSpeed, &rampShape, &tuneFadeFloor };
 // PROTOTYPE-ONLY (issue #34): which reverb plays in the reverb slot, for A/B listening.
 // Labels follow the slot's list (ReverbSlot.h, checked there). Release builds play the
 // first one and have no such parameter.
 inline constexpr SteppedParameter tuneReverb { "proto_tune_reverb", "Reverb", { "8-line", "4-line" }, 2, 0, 1 };
+// PROTOTYPE-ONLY (issue #34): reverb type and voicing knobs. A type is a starting voicing
+// for whichever reverb is loaded (reverbs/ReverbTypes.h, labels checked there); each knob
+// at 50% leaves the type as it is.
+inline constexpr SteppedParameter tuneReverbType { "proto_tune_rv_type", "Type", { "Pedal", "Room", "Chamber", "Hall", "Plate", "Spring", "Shimmer" }, 7, 3, 1 };
+inline constexpr FloatParameter tuneReverbSize { "proto_tune_rv_size", "Size", 0.0f, 100.0f, 50.0f, 1.0f, "%", 1 };
+inline constexpr FloatParameter tuneReverbDecay { "proto_tune_rv_decay", "Decay", 0.0f, 100.0f, 50.0f, 1.0f, "%", 1 };
+inline constexpr FloatParameter tuneReverbPreDelay { "proto_tune_rv_predelay", "Pre-delay", 0.0f, 100.0f, 50.0f, 1.0f, "%", 1 };
+inline constexpr FloatParameter tuneReverbDamping { "proto_tune_rv_damping", "Damping", 0.0f, 100.0f, 50.0f, 1.0f, "%", 1 };
+inline constexpr FloatParameter tuneReverbDiffusion { "proto_tune_rv_diffusion", "Diffusion", 0.0f, 100.0f, 50.0f, 1.0f, "%", 1 };
+inline constexpr FloatParameter tuneReverbModDepth { "proto_tune_rv_mod_depth", "Mod Depth", 0.0f, 100.0f, 50.0f, 1.0f, "%", 1 };
+inline constexpr FloatParameter tuneReverbModRate { "proto_tune_rv_mod_rate", "Mod Rate", 0.0f, 100.0f, 50.0f, 1.0f, "%", 1 };
+inline constexpr std::array floats { &mix, &wetTime, &wetModify, &loopLength, &loopModify, &loopFade, &tone, &levelBalance, &directLoop, &stereoWidth, &rampSpeed, &rampShape, &tuneFadeFloor,
+    &tuneReverbSize, &tuneReverbDecay, &tuneReverbPreDelay, &tuneReverbDamping, &tuneReverbDiffusion, &tuneReverbModDepth, &tuneReverbModRate };
 #else
 inline constexpr std::array floats { &mix, &wetTime, &wetModify, &loopLength, &loopModify, &loopFade, &tone, &levelBalance, &directLoop, &stereoWidth, &rampSpeed, &rampShape };
 #endif
 #if TIMELOOPER_TUNING
-inline constexpr std::array stepped { &clock, &wetMode, &routing, &loopMode, &spreadSolo, &tuneReverb };
+inline constexpr std::array stepped { &clock, &wetMode, &routing, &loopMode, &spreadSolo, &tuneReverb, &tuneReverbType };
 #else
 inline constexpr std::array stepped { &clock, &wetMode, &routing, &loopMode, &spreadSolo };
 #endif

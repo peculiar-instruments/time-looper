@@ -4,6 +4,7 @@
 #include "Parameters.h"
 #include "WetDelay.h"
 #include "ReverbSlot.h"
+#include "reverbs/ReverbTypes.h"
 #include "WetSlip.h"
 #include <array>
 #include <string_view>
@@ -45,6 +46,14 @@ static_assert ([] {
             return false;
     return true;
 }());
+static_assert (param::tuneReverbType.count == static_cast<int> (reverbtype::count));
+static_assert (param::tuneReverbType.defaultIndex == static_cast<int> (reverbtype::defaultType));
+static_assert ([] {
+    for (std::size_t i = 0; i < reverbtype::count; ++i)
+        if (std::string_view (param::tuneReverbType.labels[i]) != std::string_view (reverbtype::names[i]))
+            return false;
+    return true;
+}());
 #endif
 
 enum class WetMode { reverb = 0, delay = 1, slip = 2 };
@@ -54,6 +63,9 @@ struct Settings
 {
     WetMode wetMode = WetMode::reverb;
     std::size_t reverbAlgorithm = ReverbSlot::defaultAlgorithm;   // listening build only (issue #34)
+    std::size_t reverbType = reverbtype::defaultType;             // listening build only
+    reverbtype::Knobs reverbKnobs;                                // listening build only
+    SlotVoicing reverbVoicing;                                    // default: the reverb as it is
     float wetTime = 0.5f;
     float wetModify = 0.5f;
     bool wetFreeze = false;
@@ -151,6 +163,11 @@ public:
 #if TIMELOOPER_TUNING
         settings.fadeFloorDb = get (param::tuneFadeFloor);
         settings.reverbAlgorithm = static_cast<std::size_t> (std::max (0, index (param::tuneReverb)));
+        settings.reverbType = static_cast<std::size_t> (std::clamp (index (param::tuneReverbType), 0, static_cast<int> (reverbtype::count) - 1));
+        settings.reverbKnobs = { get (param::tuneReverbSize) / 100.0f, get (param::tuneReverbDecay) / 100.0f, get (param::tuneReverbPreDelay) / 100.0f,
+                                 get (param::tuneReverbDamping) / 100.0f, get (param::tuneReverbDiffusion) / 100.0f, get (param::tuneReverbModDepth) / 100.0f,
+                                 get (param::tuneReverbModRate) / 100.0f };
+        settings.reverbVoicing = reverbtype::voicing (settings.reverbType, settings.reverbKnobs);
 #endif
         settings.loopLength = get (param::loopLength) / 100.0f;
         const auto loop = index (param::loopMode);
@@ -272,6 +289,7 @@ public:
         delay.setSpread (settings.wetSpread, settings.stereoWidth);
         reverb.setSpread (settings.wetSpread, settings.stereoWidth);
         reverb.select (settings.reverbAlgorithm);
+        reverb.setVoicing (settings.reverbVoicing);
         slip.setSpread (settings.wetSpread, settings.stereoWidth);
     }
 

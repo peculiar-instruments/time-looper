@@ -2,6 +2,7 @@
 // reverb plays on its own, and every listed reverb meets the slot's shape.
 
 #include "capsules/time-looper/ReverbSlot.h"
+#include "capsules/time-looper/reverbs/ReverbTypes.h"
 #include <catch2/catch_test_macros.hpp>
 #include <algorithm>
 #include <cmath>
@@ -121,5 +122,70 @@ TEST_CASE ("Switching reverbs crossfades without a click and lands on the new re
     CHECK (biggestStepDuring < 1.25f * biggestStepBefore);
     CHECK (worstAfter < 1.0e-6f);
     CHECK (slot.current() == 1);
+}
+#endif
+
+#if TIMELOOPER_TUNING
+namespace
+{
+struct Run
+{
+    double peak = 0.0, late = 0.0;
+    bool finite = true;
+};
+
+// A second of noise into the slot, then silence: the loudest tick, and the loudest in the
+// last second.
+Run burst (std::size_t algorithm, std::size_t type, const timelooper::reverbtype::Knobs& knobs, float time, float modify, int seconds)
+{
+    ReverbSlot slot;
+    slot.select (algorithm);
+    slot.setVoicing (timelooper::reverbtype::voicing (type, knobs));
+    slot.setSpread (true, 1.0f);
+    slot.set (time, modify, false);
+    slot.reset();
+    std::mt19937 rng (9);
+    std::normal_distribution<float> noise (0.0f, 0.3f);
+    Run run;
+    const int total = seconds * 62500;
+    for (int t = 0; t < total; ++t)
+    {
+        slot.set (time, modify, false);
+        const auto in = t < 62500 ? noise (rng) : 0.0f;
+        float l = 0, r = 0;
+        slot.tick (in, in, l, r);
+        const auto size = std::max (std::abs (l), std::abs (r));
+        run.finite = run.finite && std::isfinite (l) && std::isfinite (r);
+        run.peak = std::max (run.peak, double (size));
+        if (t >= total - 62500)
+            run.late = std::max (run.late, double (size));
+    }
+    return run;
+}
+}
+
+TEST_CASE ("Every reverb type dies away and none runs away, Shimmer and Spring included", "[reverb-slot][types]")
+{
+    using timelooper::reverbtype::count;
+    using timelooper::reverbtype::Knobs;
+    using timelooper::reverbtype::names;
+    for (std::size_t algorithm = 0; algorithm < ReverbSlot::count; ++algorithm)
+        for (std::size_t type = 0; type < count; ++type)
+        {
+            INFO (ReverbSlot::names[algorithm] << " " << names[type]);
+            // Knobs in the middle, a big Time: gone (60 dB down) within 25 s.
+            const auto normal = burst (algorithm, type, Knobs {}, 0.8f, 0.7f, 25);
+            CHECK (normal.finite);
+            CHECK (normal.peak < 2.0);
+            // Shimmer feeds its own tail back an octave up, so it blooms longer: 45 dB.
+            const auto shimmer = std::string (names[type]) == "Shimmer";
+            CHECK (normal.late < (shimmer ? 0.0056 : 0.001) * normal.peak);
+            // Everything at its longest and densest: still bounded and still finite.
+            const Knobs extreme { 1.0f, 1.0f, 1.0f, 0.0f, 1.0f, 1.0f, 1.0f };
+            const auto longest = burst (algorithm, type, extreme, 1.0f, 1.0f, 12);
+            CHECK (longest.finite);
+            CHECK (longest.peak < 2.0);
+            CHECK (longest.late < longest.peak);
+        }
 }
 #endif

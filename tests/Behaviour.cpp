@@ -164,6 +164,10 @@ Stereo standardScenario (const std::function<void (PluginProcessor&)>& configure
     PluginProcessor processor;
     set (processor, param::mix.id, 100.0f);
     set (processor, param::loopLength.id, 50.0f);
+#if TIMELOOPER_TUNING
+    // The listening build opens on the Hall reverb type; judge the reverb as it ships.
+    set (processor, param::tuneReverbType.id, 0.0f);
+#endif
     configure (processor);
     processor.prepareToPlay (sampleRate, 64);
     auto first = render (processor, phrase (phraseSeconds));
@@ -206,6 +210,10 @@ TEST_CASE ("Every exposed parameter audibly changes the output at min, mid and m
         // its two ends are told apart; its exact effect is tested in Overdub.cpp.
         if (std::string_view (p->id) == "proto_tune_fade_floor")
             entries.push_back ({ p->id, { p->minimum, p->maximum }, true, 1.0f, true });
+        // Reverb Damping only moves the highs, and Pre-delay has nothing to shorten on the
+        // Pedal type (no gap of its own): told apart at their two ends.
+        else if (std::string_view (p->id) == "proto_tune_rv_damping" || std::string_view (p->id) == "proto_tune_rv_predelay")
+            entries.push_back ({ p->id, { p->minimum, p->maximum }, loopControl (p->id), 1.0f, needsOverdub (p->id) });
         else
             entries.push_back ({ p->id, { p->minimum, 0.5f * (p->minimum + p->maximum), p->maximum }, loopControl (p->id), 1.0f, needsOverdub (p->id) });
     }

@@ -125,7 +125,7 @@ inline std::string describe (std::string_view id, const Settings& s, double tick
         {
             case WetMode::delay: return seconds (WetDelay::ticksFor (s.wetTime), tickHz);
             case WetMode::slip: return seconds (WetSlip::windowFor (s.wetTime), tickHz);
-            case WetMode::reverb: return "~" + seconds (ReverbSlot::decayTicksFor (s.reverbAlgorithm, s.wetTime), tickHz);
+            case WetMode::reverb: return "~" + seconds (ReverbSlot::decayTicksFor (s.reverbAlgorithm, s.wetTime) * static_cast<double> (s.reverbVoicing.reverb.decay), tickHz);
         }
     }
     if (id == param::wetModify.id)
@@ -164,6 +164,34 @@ inline std::string describe (std::string_view id, const Settings& s, double tick
         char text[32];
         std::snprintf (text, sizeof (text), "%.1f dB/pass", static_cast<double> (s.fadeFloorDb));
         return text;
+    }
+    // Reverb voicing knobs: how far each moves the type's own setting.
+    {
+        const auto times = [] (float factor) {
+            char text[32];
+            std::snprintf (text, sizeof (text), "x%.2f", static_cast<double> (factor));
+            return std::string (text);
+        };
+        const auto& k = s.reverbKnobs;
+        if (id == param::tuneReverbSize.id)
+            return times (reverbtype::sizeFactor (k.size));
+        if (id == param::tuneReverbDecay.id)
+            return times (reverbtype::decayFactor (k.decay));
+        if (id == param::tuneReverbPreDelay.id)
+            return s.reverbVoicing.preDelayTicks < 0.5f ? std::string ("None") : seconds (static_cast<double> (s.reverbVoicing.preDelayTicks), tickHz);
+        if (id == param::tuneReverbDamping.id)
+        {
+            const auto factor = reverbtype::brightnessFactor (k.damping);
+            if (std::abs (factor - 1.0f) < 0.01f)
+                return "As type";
+            return factor > 1.0f ? "Brighter " + times (factor) : "Darker " + times (1.0f / factor);
+        }
+        if (id == param::tuneReverbDiffusion.id)
+            return times (reverbtype::amountFactor (k.diffusion));
+        if (id == param::tuneReverbModDepth.id)
+            return times (reverbtype::amountFactor (k.modDepth));
+        if (id == param::tuneReverbModRate.id)
+            return times (reverbtype::rateFactor (k.modRate));
     }
 #endif
     if (id == param::loopModify.id)

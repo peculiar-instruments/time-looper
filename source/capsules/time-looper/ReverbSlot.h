@@ -6,6 +6,8 @@
 
 #include "reverbs/EightLineReverb.h"
 #include "reverbs/FourLineReverb.h"
+#include "reverbs/SlotStages.h"
+#include "reverbs/Voicing.h"
 #include <cmath>
 #include <array>
 #include <concepts>
@@ -19,6 +21,7 @@ namespace timelooper
 //
 // - name: shown on the selector.
 // - slotLevel: output trim so every reverb in the slot is equally loud.
+// - supports / setVoicing (Voicing): which voicing controls it uses, and taking them up.
 // - set (time, modify, freeze): called every tick with the knobs (0..1) and Freeze.
 // - setSpread (on, width): Spread and Stereo Width (0..1).
 // - tick (inL, inR, outL, outR): one tick of stereo audio.
@@ -30,6 +33,8 @@ concept SlotReverb = std::default_initializable<T>
                      && requires (T reverb, const T constReverb, float value, bool flag, float& out) {
                             { T::name } -> std::convertible_to<const char*>;
                             { T::slotLevel } -> std::convertible_to<float>;
+                            { T::supports } -> std::convertible_to<VoicingSupport>;
+                            reverb.setVoicing (Voicing {});
                             reverb.set (value, value, flag);
                             reverb.setSpread (flag, value);
                             reverb.tick (value, value, out, out);
@@ -56,6 +61,7 @@ public:
     static constexpr std::size_t defaultAlgorithm = 0;
     static constexpr std::array<const char*, count> names { Reverbs::name... };
     static constexpr std::array<float, count> levels { Reverbs::slotLevel... };
+    static constexpr std::array<VoicingSupport, count> supports { Reverbs::supports... };
     // About 16 ms at the top Clock step: long enough not to click, short enough to A/B.
     static constexpr int fadeTicks = 1024;
 
@@ -71,17 +77,68 @@ public:
     }
     std::size_t current() const noexcept { return selected; }
 
+    // Voicing for every reverb plus the slot's own stages (listening build). The default
+    // voicing changes nothing.
+    void setVoicing (const SlotVoicing& next) noexcept
+    {
+        voicing = next;
+        forEach ([&] (auto& reverb, std::size_t) { reverb.setVoicing (next.reverb); });
+        preDelay.setTicks (next.preDelayTicks);
+        early.set (next.earlySpanTicks, next.early);
+        spring.setDecay (next.reverb.decay / 2.5f);
+    }
+
     void set (float time, float modify, bool freezeOn) noexcept
     {
+        frozen = freezeOn;
         forEach ([&] (auto& reverb, std::size_t) { reverb.set (time, modify, freezeOn); });
     }
 
     void setSpread (bool on, float width) noexcept
     {
         forEach ([&] (auto& reverb, std::size_t) { reverb.setSpread (on, width); });
+        early.setSpread (on);
+        spring.setSpread (on);
     }
 
     void tick (float inL, float inR, float& outL, float& outR) noexcept
+    {
+        // Frozen, nothing new gets into the reverb or the stages around it.
+        auto dryL = frozen ? 0.0f : inL, dryR = frozen ? 0.0f : inR;
+        preDelay.tick (dryL, dryR);
+        if (! frozen)
+        {
+            inL = dryL + shimmerL;
+            inR = dryR + shimmerR;
+        }
+        tail (inL, inR, outL, outR);
+
+        if (voicing.shimmer > 0.0f)
+        {
+            float upL = 0.0f, upR = 0.0f;
+            octave.tick (outL, outR, upL, upR);
+            const auto gain = 0.45f * std::clamp (voicing.shimmer, 0.0f, 1.0f);
+            shimmerL = gain * upL;
+            shimmerR = gain * upR;
+        }
+        else
+            shimmerL = shimmerR = 0.0f;
+
+        if (voicing.spring > 0.0f)
+        {
+            float springL = 0.0f, springR = 0.0f;
+            spring.tick (dryL, dryR, springL, springR);
+            const auto mix = std::clamp (voicing.spring, 0.0f, 1.0f);
+            outL += mix * (springLevel * springL - outL);
+            outR += mix * (springLevel * springR - outR);
+        }
+        early.tick (dryL, dryR, outL, outR);
+    }
+
+private:
+    // The selected reverb (crossfading on a switch). Every reverb runs, so a switch is
+    // instant.
+    void tail (float inL, float inR, float& outL, float& outR) noexcept
     {
         if constexpr (count == 1)
         {
@@ -111,15 +168,18 @@ public:
         }
     }
 
+public:
     void reset() noexcept
     {
         forEach ([] (auto& reverb, std::size_t) { reverb.reset(); });
+        clearStages();
         fadeLeft = 0;
     }
 
     void startClear() noexcept
     {
         forEach ([] (auto& reverb, std::size_t) { reverb.startClear(); });
+        clearStages();
     }
 
     bool clearStep() noexcept
@@ -145,6 +205,17 @@ public:
     }
 
 private:
+    void clearStages() noexcept
+    {
+        preDelay.clear();
+        early.clear();
+        spring.clear();
+        octave.clear();
+        shimmerL = shimmerR = 0.0f;
+    }
+
+    static constexpr float springLevel = 0.9f;
+
     template <typename Action>
     void forEach (Action&& action) noexcept
     {
@@ -159,6 +230,13 @@ private:
     std::size_t selected = defaultAlgorithm;
     std::size_t previous = defaultAlgorithm;
     int fadeLeft = 0;
+    SlotVoicing voicing;
+    slot::PreDelay preDelay;
+    slot::EarlyReflections early;
+    slot::SpringTank spring;
+    slot::OctaveShimmer octave;
+    float shimmerL = 0.0f, shimmerR = 0.0f;
+    bool frozen = false;
 };
 
 // The reverbs on offer, in selector order. Release builds have only the default; the

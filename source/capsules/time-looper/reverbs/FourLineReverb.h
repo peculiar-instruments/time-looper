@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../TickMath.h"
+#include "Voicing.h"
 #include <array>
 
 namespace timelooper
@@ -35,9 +36,13 @@ public:
     static constexpr const char* name = "4-line";
     // Output trim in the slot, so the reverbs on the selector are equally loud.
     static constexpr float slotLevel = 1.0f;
+    // No modulation in this tank, so Mod Depth and Mod Rate do nothing.
+    static constexpr VoicingSupport supports { .modulation = false };
 
     static constexpr int minimumSize = 600;
     static constexpr int maximumSize = 15000;
+    // The lines have room for twice the largest Time, for the voicing's Size (Hall).
+    static constexpr int bufferSize = 2 * maximumSize;
     static constexpr int lineCount = 4;
     // Line lengths as a share of the size, mutually "awkward" so the echoes don't line up.
     static constexpr std::array<float, lineCount> lineShare { 0.437f, 0.571f, 0.769f, 1.0f };
@@ -50,7 +55,7 @@ public:
     // The diffuser inside each line is this share of the line's length, so the blur scales
     // with the room: a few ms in a small one, tens of ms in a big one.
     static constexpr float inLineShare = 0.17f;
-    static constexpr int inLineMaximum = static_cast<int> (inLineShare * static_cast<float> (maximumSize)) + 2;
+    static constexpr int inLineMaximum = static_cast<int> (inLineShare * static_cast<float> (bufferSize)) + 2;
 
 
     // Where each line's echoes sit with Spread on, at full Stereo Width (-1 left, +1 right).
@@ -97,12 +102,16 @@ public:
 
     void set (float time, float modify, bool freezeOn) noexcept
     {
-        targetSize = sizeFor (time);
+        targetSize = std::min (sizeFor (time) * voicing.size, static_cast<float> (bufferSize));
         decay = decayFor (time);
+        // Voicing: lines voicing.size longer and a tail voicing.decay as long, so each pass
+        // keeps decay^(size / decay). The default voicing leaves it exactly as it was.
+        if (std::abs (voicing.size - voicing.decay) > 1.0e-6f)
+            decay = std::min (0.9995f, std::pow (decay, voicing.size / voicing.decay));
         const auto amount = std::clamp (modify, 0.0f, 1.0f);
         const auto shaped = amount * std::sqrt (amount);   // amount^1.5
-        inputDiffusion = 0.7f * shaped;
-        lineDiffusion = 0.62f * shaped;
+        inputDiffusion = std::min (0.85f, 0.7f * shaped * voicing.diffusion);
+        lineDiffusion = std::min (0.85f, 0.62f * shaped * voicing.diffusion);
         // Mixing between the lines: a rotation of each pair by up to 45 degrees, which at the
         // top is the full Hadamard mix. Rotations keep the energy for any amount.
         // Shaped (amount^2.5), so the echoes thicken evenly across the knob rather than all
@@ -116,12 +125,15 @@ public:
         frozen = freezeOn;
     }
 
+    // Voicing on top of Time and Modify (listening build). Taken up on the next set().
+    void setVoicing (const Voicing& next) noexcept { voicing = next; }
+
     void tick (float inL, float inR, float& outL, float& outR) noexcept
     {
         // Size glides so Time moves are a short slur, not a jump.
         size += 0.0005f * (targetSize - size);
 
-        const Shape shape { size, decay, inputDiffusion, lineDiffusion, mixCos, mixSin, frozen };
+        const Shape shape { size, decay, inputDiffusion, lineDiffusion, mixCos, mixSin, std::clamp (0.55f * voicing.brightness, 0.05f, 1.0f), frozen };
         const auto& endL = left.tick (inL, shape);
         const auto& endR = right.tick (inR, shape);
 
@@ -152,7 +164,7 @@ public:
 private:
     struct Shape
     {
-        float size, decay, inputDiffusion, lineDiffusion, mixCos, mixSin;
+        float size, decay, inputDiffusion, lineDiffusion, mixCos, mixSin, damping;
         bool frozen;
     };
 
@@ -160,7 +172,7 @@ private:
     struct Tank
     {
         Tank()
-            : lines { TickLine (maximumSize + 2), TickLine (maximumSize + 2), TickLine (maximumSize + 2), TickLine (maximumSize + 2) },
+            : lines { TickLine (bufferSize + 2), TickLine (bufferSize + 2), TickLine (bufferSize + 2), TickLine (bufferSize + 2) },
               input { Allpass (89), Allpass (211), Allpass (347), Allpass (557) },
               inLine { Allpass (inLineMaximum), Allpass (inLineMaximum), Allpass (inLineMaximum), Allpass (inLineMaximum) }
         {
@@ -186,7 +198,7 @@ private:
 
             // Read the line ends, damp them, and mix them by the smear amount: two layers of
             // pair rotations (0-1, 2-3, then 0-2, 1-3). None at min, full Hadamard / 2 at max.
-            const auto damping = shape.frozen ? 1.0f : 0.55f;
+            const auto damping = shape.frozen ? 1.0f : shape.damping;
             for (std::size_t i = 0; i < lineCount; ++i)
             {
                 const auto length = std::max (1, static_cast<int> (lineShare[i] * shape.size));
@@ -236,6 +248,7 @@ private:
     float lineDiffusion = 0.31f;
     float mixCos = 0.92387953f, mixSin = 0.38268343f;
     float levelCompensation = 1.0f;
+    Voicing voicing;
     bool frozen = false;
 };
 }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../TickMath.h"
+#include "Voicing.h"
 #include <array>
 
 namespace timelooper
@@ -45,10 +46,14 @@ public:
     static constexpr const char* name = "8-line";
     // Output trim in the slot, so the reverbs on the selector are equally loud.
     static constexpr float slotLevel = 1.0f;
+    // Uses every voicing control (Voicing.h).
+    static constexpr VoicingSupport supports {};
 
     static constexpr int minimumSize = 600;
     static constexpr int maximumSize = 15000;
     static constexpr int lineCount = 8;
+    // The lines have room for twice the largest Time, for the voicing's Size (Hall).
+    static constexpr int bufferSize = 2 * maximumSize;
     // Line lengths as a share of the size, about evenly spaced in log, nudged so no two are
     // near a simple ratio (no pair within 2% of anything with a denominator up to 5).
     static constexpr std::array<float, lineCount> lineShare { 0.330f, 0.379f, 0.448f, 0.521f, 0.639f, 0.705f, 0.816f, 1.0f };
@@ -63,7 +68,7 @@ public:
     // The diffuser inside each line is this share of the line's length, so the blur scales
     // with the room: a few ms in a small one, tens of ms in a big one.
     static constexpr float inLineShare = 0.17f;
-    static constexpr int inLineMaximum = static_cast<int> (inLineShare * static_cast<float> (maximumSize)) + 2;
+    static constexpr int inLineMaximum = static_cast<int> (inLineShare * static_cast<float> (bufferSize)) + 2;
 
     // Shimmer: how far each heard tap drifts at full Modify (ticks, about 1.8 ms at the top Clock step) and
     // each line's drift period (ticks, about 2.4 to 5 s at the top step: 0.2 to 0.4 Hz).
@@ -84,12 +89,7 @@ public:
 
     EightLineReverb()
     {
-        for (std::size_t i = 0; i < lineCount; ++i)
-        {
-            const auto step = 6.283185307179586 / shimmerPeriod[i];
-            rotateCos[i] = static_cast<float> (std::cos (step));
-            rotateSin[i] = static_cast<float> (std::sin (step));
-        }
+        setShimmerRate (1.0f);
         resetShimmer();
         update();
     }
@@ -144,7 +144,7 @@ public:
     {
         const auto t = std::clamp (time, 0.0f, 1.0f);
         const auto m = std::clamp (modify, 0.0f, 1.0f);
-        targetSize = sizeFor (t);
+        targetSize = std::min (sizeFor (t) * voicing.size, static_cast<float> (bufferSize));
         if (freezeOn != frozen)
         {
             frozen = freezeOn;
@@ -157,6 +157,20 @@ public:
         {
             timeSetting = t;
             modifySetting = m;
+            stale = true;
+        }
+    }
+
+    // Voicing on top of Time and Modify (listening build). The default changes nothing.
+    void setVoicing (const Voicing& next) noexcept
+    {
+        const auto differs = [] (float a, float b) { return std::abs (a - b) > 1.0e-6f; };
+        if (differs (next.modRate, voicing.modRate))
+            setShimmerRate (next.modRate);
+        if (differs (next.size, voicing.size) || differs (next.decay, voicing.decay) || differs (next.brightness, voicing.brightness)
+            || differs (next.diffusion, voicing.diffusion) || differs (next.modDepth, voicing.modDepth) || differs (next.modRate, voicing.modRate))
+        {
+            voicing = next;
             stale = true;
         }
     }
@@ -229,6 +243,16 @@ private:
         bool frozen;
     };
 
+    void setShimmerRate (float rate) noexcept
+    {
+        for (std::size_t i = 0; i < lineCount; ++i)
+        {
+            const auto step = 6.283185307179586 * static_cast<double> (rate) / shimmerPeriod[i];
+            rotateCos[i] = static_cast<float> (std::cos (step));
+            rotateSin[i] = static_cast<float> (std::sin (step));
+        }
+    }
+
     void resetShimmer() noexcept
     {
         // Start the lines at spread-out phases, so they never move together.
@@ -274,10 +298,10 @@ private:
         auto& k = coefficients;
         const auto decay = decayFor (timeSetting);
         const auto shaped = modifySetting * std::sqrt (modifySetting);   // amount^1.5
-        k.inputDiffusion = 0.7f * shaped;
-        k.lineDiffusion = 0.62f * shaped;
+        k.inputDiffusion = std::min (0.85f, 0.7f * shaped * voicing.diffusion);
+        k.lineDiffusion = std::min (0.85f, 0.62f * shaped * voicing.diffusion);
         // Shimmer grows with the smear: none at min, so the multi-tap echoes stay crisp.
-        k.shimmerDepth = shimmerDepth * std::sqrt (modifySetting);
+        k.shimmerDepth = shimmerDepth * std::sqrt (modifySetting) * voicing.modDepth;
         // Mixing between the lines: a rotation of each pair by up to 45 degrees, which at the
         // top is the full Hadamard mix. Rotations keep the energy for any amount.
         // Shaped (amount^2.5), so the echoes thicken evenly across the knob rather than all
@@ -287,13 +311,21 @@ private:
         k.mixSin = std::sin (angle);
         // A longer decay piles up more energy, so turn the output down to keep the level
         // about the same at every Time (1 at the middle setting).
-        k.levelCompensation = std::pow (std::sqrt (1.0f - decay * decay) / 0.8f, 0.7f);
+        // Voicing: the lines are voicing.size longer, so for the tail to last voicing.decay
+        // as long, each pass keeps decay^(size / decay). Never quite 1, so it still dies away.
+        auto logDecay = std::log (decay);
+        auto passDecay = decay;
+        if (std::abs (voicing.size - voicing.decay) > 1.0e-6f)
+        {
+            logDecay = std::min (logDecay * voicing.size / voicing.decay, -0.0005f);
+            passDecay = std::exp (logDecay);
+        }
+        k.levelCompensation = std::pow (std::sqrt (1.0f - passDecay * passDecay) / 0.8f, 0.7f);
 
         // Each line loses the same share per second of delay, so a longer line decays by
         // more per pass. Its top end loses more again: by the power 1 / share - 1 per pass,
         // so the highs' decay time is `share` of the body's.
-        const auto logDecay = std::log (decay);
-        const auto brightExtra = 1.0f / brightDecayShare (timeSetting) - 1.0f;
+        const auto brightExtra = 1.0f / std::clamp (brightDecayShare (timeSetting) * voicing.brightness, 0.05f, 0.95f) - 1.0f;
         for (std::size_t i = 0; i < lineCount; ++i)
         {
             const auto gain = std::exp (lineShare[i] * logDecay);
@@ -313,7 +345,7 @@ private:
         {
         }
 
-        static TickLine line() { return TickLine (maximumSize + 2); }
+        static TickLine line() { return TickLine (bufferSize + 2); }
         static Allpass stage() { return Allpass (inLineMaximum); }
 
         int capacity() const noexcept { return lines[0].capacity(); }
@@ -399,6 +431,7 @@ private:
     Tank left, right;
     SpreadFade spread;
     Coefficients coefficients;
+    Voicing voicing;
     std::array<float, lineCount> shimmerCos {}, shimmerSin {}, rotateCos {}, rotateSin {};
     float stereoWidth = 0.5f;
     float size = minimumSize;
