@@ -6,7 +6,7 @@
 ./Builds/review/Tests "[.write-controls-doc]"
 ```
 
-Where each control acts in the signal path, and what to listen for: [ARCHITECTURE.md](ARCHITECTURE.md).
+How the signal path works: [ARCHITECTURE.md](ARCHITECTURE.md).
 
 Readouts are what the plugin shows under the knob, at the default settings (Clock at its top step) unless the row says otherwise. "Listening build" controls are only in the `TIMELOOPER_TUNING` build.
 

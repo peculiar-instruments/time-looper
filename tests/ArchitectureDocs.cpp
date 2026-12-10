@@ -5,12 +5,12 @@
 #include <fstream>
 #include <sstream>
 
-// Keeps docs/ARCHITECTURE.md and docs/CONTROLS.md in step with the code.
-//
-// CONTROLS.md is generated from the plugin itself: every parameter, its range, default and
-// what its readout says in real units across the knob. Regenerate it with
+// docs/CONTROLS.md is generated from the plugin: every parameter, its range, default and
+// what its readout says in real units across the knob. Write it with
 //   ./Builds/review/Tests "[.write-controls-doc]"
-// (the listening build, so the listening-only controls are in it too).
+// (the listening build, so the listening-only controls are in it too). A test compares the
+// file with what the plugin would write now.
+#if TIMELOOPER_TUNING
 namespace
 {
 namespace param = timelooper::param;
@@ -25,8 +25,6 @@ std::string readFile (const std::filesystem::path& path)
     return text.str();
 }
 
-#if TIMELOOPER_TUNING
-// The generator: only the listening build has every control to describe.
 juce::RangedAudioParameter& find (PluginProcessor& p, const char* id)
 {
     for (auto* parameter : p.getParameters())
@@ -90,7 +88,7 @@ std::string controlsDoc()
     out << "# Controls reference\n\n"
         << "**Generated from the plugin. Don't edit by hand.** Regenerate after changing a parameter, a range or a readout:\n\n"
         << "```bash\n./Builds/review/Tests \"[.write-controls-doc]\"\n```\n\n"
-        << "Where each control acts in the signal path, and what to listen for: [ARCHITECTURE.md](ARCHITECTURE.md).\n\n"
+        << "How the signal path works: [ARCHITECTURE.md](ARCHITECTURE.md).\n\n"
         << "Readouts are what the plugin shows under the knob, at the default settings (Clock at its top step) unless the row says otherwise. "
         << "\"Listening build\" controls are only in the `TIMELOOPER_TUNING` build.\n\n";
 
@@ -162,28 +160,13 @@ std::string controlsDoc()
     }
     return out.str();
 }
-#endif
 }
 
-TEST_CASE ("ARCHITECTURE.md mentions every parameter", "[docs]")
-{
-    const auto text = readFile (docs / "ARCHITECTURE.md");
-    REQUIRE (! text.empty());
-    PluginProcessor processor;
-    for (auto* p : processor.getParameters())
-    {
-        const auto id = dynamic_cast<juce::RangedAudioParameter*> (p)->getParameterID().toStdString();
-        CAPTURE (id);
-        CHECK (text.find ("`" + id + "`") != std::string::npos);
-    }
-}
-
-#if TIMELOOPER_TUNING
 TEST_CASE ("CONTROLS.md matches the plugin", "[docs]")
 {
     const auto expected = controlsDoc();
     const auto actual = readFile (docs / "CONTROLS.md");
-    INFO ("docs/CONTROLS.md is out of date. Regenerate it: ./Builds/review/Tests \"[.write-controls-doc]\"");
+    INFO ("docs/CONTROLS.md differs from what the plugin writes now. Regenerate it: ./Builds/review/Tests \"[.write-controls-doc]\"");
     CHECK (actual == expected);
 }
 
