@@ -68,7 +68,10 @@ export function createLoopDisplay(canvas, fields) {
     if (isOn("proto_wet_freeze")) tags.push(`<span class="tag frozen">Frozen</span>`);
     if (frame.layers > 1) tags.push(`<span class="tag">${frame.layers} layers</span>`);
     set(fields.tags, tags.join(""));
-    set(fields.wet, `Wet <b>${stepLabel("proto_wet_mode")}</b> &nbsp;·&nbsp; Routing <b>${stepLabel("proto_routing")}</b>`);
+    // Listening build (issue #34): which reverb is in the slot, while Reverb is the wet mode.
+    const mode = stepLabel("proto_wet_mode");
+    const reverb = mode === "Reverb" ? stepLabel("proto_tune_reverb") : "";
+    set(fields.wet, `Wet <b>${mode}${reverb ? ` ${reverb}` : ""}</b> &nbsp;·&nbsp; Routing <b>${stepLabel("proto_routing")}</b>`);
     set(fields.clock, `Clock <b>${text.clock || stepLabel("proto_clock")}</b>`);
   }
 
