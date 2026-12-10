@@ -3,7 +3,7 @@
 #include "Looper.h"
 #include "Parameters.h"
 #include "WetDelay.h"
-#include "WetReverb.h"
+#include "ReverbSlot.h"
 #include "WetSlip.h"
 #include <array>
 
@@ -426,7 +426,7 @@ private:
     Settings settings;
     Looper looper;
     WetDelay delay;
-    WetReverb reverb;
+    ReverbSlot reverb;
     WetSlip slip;
     WetMode requested = WetMode::reverb;
     WetMode active = WetMode::reverb;

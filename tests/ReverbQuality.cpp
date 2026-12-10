@@ -6,7 +6,7 @@
 // - Freeze holds the tail at a steady level for a minute.
 // (At min Modify the echoes stay crisp, with no shimmer: ReverbSmear.cpp.)
 
-#include "capsules/time-looper/WetReverb.h"
+#include "capsules/time-looper/reverbs/EightLineReverb.h"
 #include <juce_dsp/juce_dsp.h>
 #include <catch2/catch_test_macros.hpp>
 #include <algorithm>
@@ -25,7 +25,7 @@ int ticks (double seconds) { return static_cast<int> (seconds * ticksPerSecond);
 // Left output of a fresh reverb fed `burst` seconds of white noise, then silence.
 std::vector<float> noiseResponse (float time, float modify, double burst, double total, bool freezeAfterBurst = false)
 {
-    timelooper::WetReverb reverb;
+    timelooper::EightLineReverb reverb;
     reverb.set (time, modify, false);
     reverb.reset();
     std::mt19937 random (7);
@@ -113,7 +113,7 @@ TEST_CASE ("Reverb: a long smeared tail has no notes ringing out of it", "[rever
     {
         // Within the decay (from a fifth of the RT60 to most of it), where a ringing mode
         // would stand out; long after, only the last mode is left in any reverb.
-        const auto rt60 = timelooper::WetReverb::decayTicksFor (time);
+        const auto rt60 = timelooper::EightLineReverb::decayTicksFor (time);
         const auto from = ticks (0.5) + static_cast<int> (0.2 * rt60);
         const auto to = std::max (from + 4 * fftSize, ticks (0.5) + static_cast<int> (0.8 * rt60));
         const auto out = noiseResponse (time, 1.0f, 0.5, (to + 1) / ticksPerSecond);

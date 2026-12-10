@@ -1,7 +1,7 @@
 // Reverb Modify (Smear), pedal p. 24: "leave at min for multi-tap delay, crank to max for
 // reverb". The tail must go from separate echoes to a smooth wash, evenly across the knob.
 
-#include "capsules/time-looper/WetReverb.h"
+#include "capsules/time-looper/reverbs/EightLineReverb.h"
 #include <catch2/catch_test_macros.hpp>
 #include <algorithm>
 #include <cmath>
@@ -14,7 +14,7 @@ namespace
 // a wash is smooth.
 double roughness (float modify, float time)
 {
-    timelooper::WetReverb reverb;
+    timelooper::EightLineReverb reverb;
     reverb.set (time, modify, false);
     reverb.reset();
     std::vector<float> out;

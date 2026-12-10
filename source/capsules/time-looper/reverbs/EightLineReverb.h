@@ -1,10 +1,12 @@
 #pragma once
 
-#include "TickMath.h"
+#include "../TickMath.h"
 #include <array>
 
 namespace timelooper
 {
+// One of the reverbs that fit the wet engine's reverb slot (ReverbSlot.h).
+//
 // Tick-domain reverb: a feedback delay network of eight lines mixed through an
 // energy-preserving matrix, per side. Pedal p. 24: "a dense cluster of echoes that can be
 // smudged and softened into a beautiful haze".
@@ -36,9 +38,12 @@ namespace timelooper
 // reflections scatter across the field; Stereo Width sets how far.
 //
 // Constants are first guesses, to be tuned by ear against the pedal's reverb clips.
-class WetReverb
+class EightLineReverb
 {
 public:
+    // Shown on the slot's selector (ReverbSlot.h).
+    static constexpr const char* name = "8-line";
+
     static constexpr int minimumSize = 600;
     static constexpr int maximumSize = 15000;
     static constexpr int lineCount = 8;
@@ -75,7 +80,7 @@ public:
     // Spread evenly, alternating sides, centred overall.
     static constexpr std::array<float, lineCount> scatter { -1.0f, 3.0f / 7.0f, -5.0f / 7.0f, 1.0f, -1.0f / 7.0f, 5.0f / 7.0f, -3.0f / 7.0f, 1.0f / 7.0f };
 
-    WetReverb()
+    EightLineReverb()
     {
         for (std::size_t i = 0; i < lineCount; ++i)
         {
