@@ -458,6 +458,10 @@ body.tuning-build { --design-h: 980px; }
 .reverb-lab .selector-name { justify-self: end; font-size: 10px; letter-spacing: .12em; }
 .reverb-lab .selector-option { font-size: 11px; padding: 4px 5px; }
 .reverb-lab .control:not(.selector-control) { grid-row: span 2; }
+/* The pickers sit in the first column; Reset shares the Reverb picker's row, on the right. */
+.reverb-lab [data-param="proto_tune_rv_type"] { grid-row: 1; grid-column: 1; }
+.reverb-lab [data-param="proto_tune_reverb"] { grid-row: 2; grid-column: 1; }
+.reverb-lab .reverb-reset { grid-row: 2; grid-column: 1; justify-self: end; margin-right: 8px; font-size: 11px; padding: 4px 7px; }
 .reverb-lab .dial { width: 44px; height: 44px; margin: 4px 2px 2px; }
 .reverb-lab .control > label { font-size: 10px; letter-spacing: .06em; white-space: nowrap; }
 .reverb-lab .control[data-unsupported="true"] { opacity: .35; }
