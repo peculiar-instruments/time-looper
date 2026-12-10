@@ -105,6 +105,10 @@ Edit `CMakeLists.txt` to customize:
 
 Version is read from the `VERSION` file in project root.
 
+## Architecture Doc
+
+When a change alters the signal path, the Clock, or what a control does (a new stage, routing, a mode, Freeze, Loop or Overdub behaviour), update `docs/ARCHITECTURE.md` on the same branch. It describes only what the code does, literally. `docs/CONTROLS.md` is generated: run `./Builds/review/Tests "[.write-controls-doc]"` before a PR if parameters or readouts changed.
+
 ## Code Quality
 
 Always resolve any compile warnings encountered during builds. Warnings should be treated as errors and fixed before considering a task complete.

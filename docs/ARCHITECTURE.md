@@ -1,6 +1,6 @@
 # Time Looper: how it works
 
-A functional overview of the signal path, the Clock and the looper, as the code does it today. Not every detail. Each control's range and readouts: [CONTROLS.md](CONTROLS.md). Where the code differs from the spec: [SPEC-DIFFERENCES.md](SPEC-DIFFERENCES.md).
+A functional overview of the signal path, the Clock and the looper, as the code does it today. Not every detail. Each control's range and readouts: [CONTROLS.md](CONTROLS.md). Where the code differs from the spec: [issue 36](https://github.com/peculiar-instruments/time-looper/issues/36).
 
 ## Signal path
 
