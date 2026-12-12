@@ -15,8 +15,8 @@ One repo, built as a shared engine plus this plugin's DSP as the first "capsule"
 | Item | Choice |
 |---|---|
 | OS | macOS, universal binary (arm64 + x86_64) |
-| Hosts | Ableton Live (VST3) and Logic Pro (AU). Do not mix VST3 and AU instances of the plugin in one Live Set |
-| Formats | VST3 and AU, both built from one JUCE project |
+| Hosts | Ableton Live (VST3), Logic Pro (AU) and Bitwig Studio on Linux (VST3). Do not mix VST3 and AU instances of the plugin in one Live Set |
+| Formats | macOS: VST3 and AU. Linux: VST3 and Standalone (packaging/linux/build-deb.sh, Ubuntu 24.04 container). All from one JUCE project |
 | Bus layouts | mono to stereo, stereo to stereo |
 | Price | Free |
 | Not in v1 | Windows, CLAP, AAX, custom preset browser (host presets only), signing and notarisation |
