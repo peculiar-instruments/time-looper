@@ -1,0 +1,14 @@
+# Agreed tier (see CONTRIBUTING.md, Approvals): a human owner reviews these.
+# main requires a code owner review, so agent approvals alone cannot merge these paths.
+/docs/SPEC.md @stevebriggs-tech @thegdyne
+/docs/DIRECTION.md @stevebriggs-tech @thegdyne
+/docs/BEHAVIOUR.md @stevebriggs-tech @thegdyne
+/CONTRIBUTING.md @stevebriggs-tech @thegdyne
+/CLAUDE.md @stevebriggs-tech @thegdyne
+/AGENTS.md @stevebriggs-tech @thegdyne
+/source/params/ @stevebriggs-tech @thegdyne
+/CMakeLists.txt @thegdyne
+/.gitmodules @thegdyne
+/LICENSE @thegdyne
+/scripts/ @thegdyne
+/.github/ @thegdyne
