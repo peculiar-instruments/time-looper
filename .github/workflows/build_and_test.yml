@@ -317,6 +317,37 @@ jobs:
           name: ${{ env.ARTIFACT_NAME }}.pkg
           path: packaging/${{ env.ARTIFACT_NAME }}.pkg
 
+  windows:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    name: Windows VST3
+    runs-on: windows-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Configure
+        run: cmake -B ${{ env.BUILD_DIR }} -G "Visual Studio 17 2022" -A x64 .
+
+      # The CMake target is still named Pamplejuce; the bundle is "Time Looper.vst3"
+      - name: Build
+        run: cmake --build ${{ env.BUILD_DIR }} --config ${{ env.BUILD_TYPE }} --target Pamplejuce_VST3 --parallel
+
+      - name: Zip
+        working-directory: ${{ env.BUILD_DIR }}/Pamplejuce_artefacts/${{ env.BUILD_TYPE }}/VST3
+        run: 7z a -tzip ../../../../TimeLooper-win-vst3.zip "Time Looper.vst3"
+
+      - name: Upload VST3 (Windows)
+        uses: actions/upload-artifact@v4
+        with:
+          name: TimeLooper-win-vst3
+          path: TimeLooper-win-vst3.zip
+          if-no-files-found: error
+
   release:
     if: contains(github.ref, 'tags/v')
     runs-on: ubuntu-latest
