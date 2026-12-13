@@ -330,8 +330,11 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Install WebView2 SDK
+        run: nuget install Microsoft.Web.WebView2 -Version 1.0.2903.40 -OutputDirectory nuget-packages
+
       - name: Configure
-        run: cmake -B ${{ env.BUILD_DIR }} -G "Visual Studio 17 2022" -A x64 .
+        run: cmake -B ${{ env.BUILD_DIR }} -G "Visual Studio 17 2022" -A x64 -DJUCE_WEBVIEW2_PACKAGE_LOCATION="$(cygpath -m "$PWD")/nuget-packages" .
 
       # The CMake target is still named Pamplejuce; the bundle is "Time Looper.vst3"
       - name: Build

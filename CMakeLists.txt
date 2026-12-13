@@ -70,6 +70,7 @@ juce_add_plugin("${PROJECT_NAME}"
 
     # Change me!
     NEEDS_WEB_BROWSER TRUE
+    NEEDS_WEBVIEW2 TRUE   # Windows only
     EDITOR_WANTS_KEYBOARD_FOCUS TRUE
     COMPANY_NAME "${COMPANY_NAME}"
     BUNDLE_ID "${BUNDLE_ID}"
@@ -156,6 +157,7 @@ target_compile_definitions(SharedCode
     TIMELOOPER_TUNING=$<BOOL:${TIMELOOPER_TUNING}>
 
     JUCE_WEB_BROWSER=1
+    JUCE_USE_WIN_WEBVIEW2_WITH_STATIC_LINKING=1   # Windows only
     JUCE_USE_CURL=0     # If you set this to 1, add `NEEDS_CURL TRUE` to the `juce_add_plugin` call
     JUCE_VST3_CAN_REPLACE_VST2=0
 
