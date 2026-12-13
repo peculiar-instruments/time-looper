@@ -166,6 +166,17 @@ PluginEditor::PluginEditor (PluginProcessor& owner)
         }
     }
 
+#if JUCE_WINDOWS
+    // The default backend (IE) can't serve the UI. WebView2's default data folder is next to the
+    // host exe, which is usually not writable, so it gets its own under %LOCALAPPDATA%.
+    const auto webViewData = juce::File::getSpecialLocation (juce::File::windowsLocalAppData)
+                                 .getChildFile ("Peculiar Instruments\\Time Looper\\WebView2");
+    webViewData.createDirectory();
+    options = options.withBackend (juce::WebBrowserComponent::Options::Backend::webview2)
+                  .withWinWebView2Options (juce::WebBrowserComponent::Options::WinWebView2{}
+                                               .withUserDataFolder (webViewData));
+#endif
+
     browser = std::make_unique<juce::WebBrowserComponent> (options);
     addAndMakeVisible (*browser);
 

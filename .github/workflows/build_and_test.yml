@@ -320,7 +320,7 @@ jobs:
   windows:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
-    name: Windows VST3
+    name: Windows
     runs-on: windows-2022 # windows-latest has no Visual Studio 2022
     timeout-minutes: 45
 
@@ -338,7 +338,7 @@ jobs:
 
       # The CMake target is still named Pamplejuce; the bundle is "Time Looper.vst3"
       - name: Build
-        run: cmake --build ${{ env.BUILD_DIR }} --config ${{ env.BUILD_TYPE }} --target Pamplejuce_VST3 --parallel
+        run: cmake --build ${{ env.BUILD_DIR }} --config ${{ env.BUILD_TYPE }} --target Pamplejuce_VST3 Pamplejuce_Standalone --parallel
 
       - name: Zip
         working-directory: ${{ env.BUILD_DIR }}/Pamplejuce_artefacts/${{ env.BUILD_TYPE }}/VST3
@@ -349,6 +349,17 @@ jobs:
         with:
           name: TimeLooper-win-vst3
           path: TimeLooper-win-vst3.zip
+          if-no-files-found: error
+
+      - name: Zip Standalone
+        working-directory: ${{ env.BUILD_DIR }}/Pamplejuce_artefacts/${{ env.BUILD_TYPE }}/Standalone
+        run: 7z a -tzip ../../../../TimeLooper-win-standalone.zip "Time Looper.exe"
+
+      - name: Upload Standalone (Windows)
+        uses: actions/upload-artifact@v4
+        with:
+          name: TimeLooper-win-standalone
+          path: TimeLooper-win-standalone.zip
           if-no-files-found: error
 
   release:
