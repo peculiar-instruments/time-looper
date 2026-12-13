@@ -8,9 +8,49 @@
   <title>Time Looper</title>
 </head>
 <body>
-  <main>
-    <h1>Time Looper</h1>
-    <div id="controls"></div>
-  </main>
+  <div class="stage">
+    <main class="chassis">
+      <div class="faceplate">
+        <img class="screw tl" src="./screw.png" alt=""><img class="screw tr" src="./screw.png" alt="">
+        <img class="screw bl" src="./screw.png" alt=""><img class="screw br" src="./screw.png" alt="">
+
+        <header class="plate-row">
+          <div class="maker">Peculiar Instruments</div>
+          <h1 class="nameplate">Time Looper</h1>
+          <div class="model">PI-001 <span class="badge">prototype</span></div>
+        </header>
+
+        <div class="hero">
+          <section class="window" aria-label="Loop">
+            <canvas id="scope"></canvas>
+            <div class="status top">
+              <span id="status-loop"></span>
+              <span id="status-tags"></span>
+              <span id="status-length"></span>
+            </div>
+            <div class="status bottom">
+              <span id="status-wet"></span>
+              <span id="status-clock"></span>
+            </div>
+          </section>
+          <section id="clock-panel" class="panel clock-panel"><div class="controls"></div></section>
+        </div>
+
+        <div class="deck">
+          <section id="wet" class="panel"><h2>Wet</h2><div class="controls"></div></section>
+          <section id="loop" class="panel"><h2>Micro Looper</h2><div class="controls"></div></section>
+        </div>
+
+        <section id="reverb-lab" class="panel tuning reverb-lab"><h2>Reverb <small>prototype only</small></h2><div class="controls"></div></section>
+
+        <section id="options" class="panel options"><h2>Options</h2><div class="controls"></div></section>
+
+        <div class="lower">
+          <section id="ramping" class="panel options"><h2>Ramping</h2><div class="controls"></div></section>
+          <section id="tuning" class="panel tuning"><h2>Tuning <small>prototype only</small></h2><div class="controls"></div></section>
+        </div>
+      </div>
+    </main>
+  </div>
 </body>
 </html>

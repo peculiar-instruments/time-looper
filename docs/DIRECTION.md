@@ -73,19 +73,20 @@ Start with the lightest design for each block (for example granular Stretch firs
 
 ### MIDI control (an engine feature)
 
-MIDI control lives in the engine, so every capsule gets it for free. Three parts:
+MIDI control lives in the engine, so every capsule gets it for free. Two parts:
 
 - **MIDI learn.** Right-click any control (or switch on learn mode), move a knob on your controller, done. One control is armed at a time; the first CC that arrives wins; Escape or a second right-click cancels; learning again replaces the old mapping; "unlearn" and "clear all" remove mappings. One CC may drive several controls. Mappings are saved with the project.
 - **A default CC map per capsule.** This capsule's map follows the pedal's published CC numbers (MIDI manual pp. 3-8), so a controller set up for the pedal works straight away. Learned mappings override it.
-- **Pickup (soft takeover).** After loading a project or preset, a mapped control ignores the hardware knob until the knob passes the control's current value, so nothing jumps.
 
-How it stays realtime-safe and host-friendly: CCs arrive on the audio thread and are looked up in a fixed 16 x 128 table (no allocation, no locks). The latest value per CC goes into a lock-free queue, and the message thread applies it as a normal host parameter change (with begin and end of a gesture), so host automation, undo and the GUI all see the same values. Learn works the same way: the audio thread only reports "CC n arrived", the message thread makes the mapping.
+There is no pickup (soft takeover, decided 2026-12-12): a mapped control jumps to the incoming CC value, after a project or preset load too.
+
+How it stays realtime-safe and host-friendly: CCs arrive on the audio thread and are looked up in a fixed 16 x 128 table (no allocation, no locks), and applied there, inside processBlock, as host parameter changes with no gestures, so a VST3 host hears them through that process call's output parameter changes. Applying them from the message thread with gestures hung Bitwig (2026-12-12, docs/MIDI.md). Learn: the audio thread only catches "CC n arrived", the message thread makes the mapping.
 
 The plugin needs MIDI input for this, which changes the AU type from `aufx` to `aumf` (a "MIDI-controlled effect"; still an audio effect slot in Logic). `aumf` is the standard type for an effect that takes MIDI, and JUCE picks it automatically when MIDI input is on. `thegdyne` decided on `aumf` (2026-12-08); it replaces `aufx` in the #7 identifiers, before they freeze at milestone 1.
 
 **Getting MIDI to it in Logic is not automatic.** Logic often expects a MIDI-controlled effect in an instrument track's instrument slot, with the audio fed in through the side chain menu ([example](https://u-he.com/support/faq/how-to/midi-effects-logic/)), rather than MIDI simply arriving at a normal audio effect insert. So before the AU identity freezes, test in Logic: the plugin as a normal insert on an audio track (audio must work, with or without MIDI), each way of getting MIDI to it, and that mappings persist. In Live, test MIDI routing to the VST3 and automation of mapped controls. Write the working routing for each host into the user notes. Host automation and the host's own controller mapping (rule 11) work in every case, so learn is an extra, not the only route to hardware.
 
-This is the same design as `thegdyne`'s noise-engine MIDI learn (arm, first CC wins, replace, pickup), which has worked well there.
+This is the same design as `thegdyne`'s noise-engine MIDI learn (arm, first CC wins, replace; it also has pickup, which this plugin dropped), which has worked well there.
 
 **Every setting must survive save and reload.** A test sets every parameter to a non-default value, learns a MIDI mapping, saves state, loads it into a fresh instance and checks every value and mapping came back. In the earlier project, settings that didn't save were the most common bug, so this catches them before anyone has to.
 

@@ -79,7 +79,10 @@ juce_add_plugin("${PROJECT_NAME}"
 
     PLUGIN_MANUFACTURER_CODE Pcul
     PLUGIN_CODE TmLp
-    AU_MAIN_TYPE kAudioUnitType_Effect
+    # MIDI in for MIDI learn: an AU "MIDI-controlled effect" (aumf), decided 2026-12-08
+    # (docs/BEHAVIOUR.md, MIDI control). Still an audio effect slot in Logic.
+    NEEDS_MIDI_INPUT TRUE
+    AU_MAIN_TYPE kAudioUnitType_MusicEffect
     FORMATS "${FORMATS}"
 
     # The name of your final executable
@@ -108,6 +111,10 @@ pamplejuce_shared_code_defaults()
 file(GLOB_RECURSE SourceFiles CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/source/*.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/source/*.h")
 target_sources(SharedCode INTERFACE ${SourceFiles})
 
+# The default MIDI CC map, generated from midi/midi-map.json (also read by uc4ctl).
+include("${CMAKE_CURRENT_SOURCE_DIR}/midi/MidiMap.cmake")
+timelooper_midi_map(SharedCode "${CMAKE_CURRENT_SOURCE_DIR}/midi/midi-map.json" "${CMAKE_CURRENT_BINARY_DIR}/generated")
+
 # Adds a BinaryData target for embedding assets into the binary
 juce_add_binary_data(TimeLooperUI
     HEADER_NAME TimeLooperUI.h
@@ -117,15 +124,36 @@ juce_add_binary_data(TimeLooperUI
         source/ui/style.css
         source/ui/app.js
         source/ui/rotary.js
+        source/ui/toggle.js
+        source/ui/switch.js
+        source/ui/selector.js
+        source/ui/presets.js
+        source/ui/display.js
+        source/ui/midi.js
+        source/ui/describe.js
+        source/ui/knob.png
+        source/ui/knob-large.png
+        source/ui/enamel.png
+        source/ui/walnut.png
+        source/ui/screw.png
+        source/ui/serif-600.woff2
+        source/ui/serif-700.woff2
+        source/ui/sans-600.woff2
         JUCE/modules/juce_gui_extra/native/typescript/webview-interop/dist/index.js)
 set_target_properties(TimeLooperUI PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
 
 # MacOS only: Cleans up folder and target organization on Xcode.
 pamplejuce_xcode_prettify()
 
+# The listening controls (the Tuning and Reverb panels). On by default: v1 ships with them
+# visible (thegdyne, 2026-12-13). -DTIMELOOPER_TUNING=OFF builds without them.
+option(TIMELOOPER_TUNING "Listening controls (Tuning and Reverb panels)" ON)
+
 # This is where you can set preprocessor definitions for JUCE and your plugin
 target_compile_definitions(SharedCode
     INTERFACE
+
+    TIMELOOPER_TUNING=$<BOOL:${TIMELOOPER_TUNING}>
 
     JUCE_WEB_BROWSER=1
     JUCE_USE_CURL=0     # If you set this to 1, add `NEEDS_CURL TRUE` to the `juce_add_plugin` call
@@ -155,8 +183,14 @@ target_link_libraries(SharedCode
     juce_gui_basics
     juce_gui_extra
     juce::juce_recommended_config_flags
-    juce::juce_recommended_lto_flags
     juce::juce_recommended_warning_flags)
+
+# Link-time optimisation for release builds. The Linux dev folder (build-linux) turns it off:
+# an LTO link took about 2 minutes on every change (docs/LINUX.md).
+option(TIMELOOPER_LTO "Link-time optimisation in Release builds" ON)
+if (TIMELOOPER_LTO)
+    target_link_libraries(SharedCode INTERFACE juce::juce_recommended_lto_flags)
+endif ()
 
 # Link the JUCE plugin targets our SharedCode target
 target_link_libraries("${PROJECT_NAME}" PRIVATE SharedCode)
@@ -166,6 +200,31 @@ include(PamplejuceIPP)
 
 # Everything related to the tests target
 pamplejuce_add_tests()
+
+# On Linux, juce_add_plugin gives the plugin its WebKit/GTK headers and the embedded
+# subprocess helper (NEEDS_WEB_BROWSER); the test executable compiles the same
+# juce_gui_extra, so it needs them too. Here rather than in cmake/Tests.cmake, which is the
+# upstream cmake-includes submodule.
+if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_link_libraries(Tests PRIVATE juce::pkgconfig_JUCE_BROWSER_LINUX_DEPS)
+    juce_link_with_embedded_linux_subprocess(Tests)
+endif ()
+
+# A small VST3 host that checks which threads the built plug-in uses to tell the host about
+# parameter changes (tools/vst3-thread-probe). Off by default; see docs/LINUX.md.
+option(TIMELOOPER_VST3_PROBE "Build the VST3 thread probe" OFF)
+if (TIMELOOPER_VST3_PROBE)
+    juce_add_console_app(Vst3ThreadProbe PRODUCT_NAME "Vst3ThreadProbe")
+    target_sources(Vst3ThreadProbe PRIVATE tools/vst3-thread-probe/Main.cpp)
+    target_compile_definitions(Vst3ThreadProbe PRIVATE JUCE_PLUGINHOST_VST3=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1)
+    target_link_libraries(Vst3ThreadProbe PRIVATE juce::juce_audio_processors juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+endif ()
+
+# The WebView knob's JavaScript test runs under ctest when Node is available (it is on CI).
+find_program(NODE_EXECUTABLE node)
+if (NODE_EXECUTABLE)
+    add_test(NAME RotaryControlJS COMMAND "${NODE_EXECUTABLE}" --test "${CMAKE_CURRENT_SOURCE_DIR}/tests/RotaryControl.test.mjs")
+endif()
 
 # A separate target for Benchmarks (keeps the Tests target fast)
 pamplejuce_add_benchmarks()
